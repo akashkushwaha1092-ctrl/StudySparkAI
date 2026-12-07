@@ -132,10 +132,10 @@ Facts:
 Rules:
 - Use every subject at least once.
 - Never schedule a subject after its deadline_day.
-- Total minutes per day must not exceed {daily_minutes}.
-- Give subjects with earlier deadlines or more topics more time.
+- STRICT: The sum of all session minutes on any single day must NEVER exceed {daily_minutes}.
+- Plan 1 to 4 realistic sessions per day, prioritizing important and earlier-deadline subjects.
 - Mix activities: learn, practice, revise, test. Put revise and test sessions in the last 1 to 2 days before each deadline.
-- Each session is between 20 and 120 minutes. A day may have 1 to 4 sessions.
+- Each session is between 5 and 120 minutes (20 to 120 minutes when daily budget allows).
 - If a subject lists topics, spread those topics across its sessions.
 - Make the plan achievable; include light days if the load is high.
 

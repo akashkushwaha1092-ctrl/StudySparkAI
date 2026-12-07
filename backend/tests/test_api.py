@@ -494,6 +494,125 @@ async def test_rate_limiting_21st_request():
     from main import limiter
     limiter.reset()
 
+
+@pytest.mark.asyncio
+async def test_study_plan_strict_daily_budget_redistribution_and_exact_boundary(mock_meta):
+    mock_service = MagicMock()
+    mock_output = PlanOutput(
+        summary="Strict budget test.",
+        days=[
+            # Day 1: exact boundary (120 mins == 2.0 * 60) -> unchanged
+            RawPlanDay(
+                day=1,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic="Optics", minutes=70, activity=Activity.LEARN),
+                    RawPlanSession(subject="Maths", topic="Calculus", minutes=50, activity=Activity.PRACTICE),
+                ],
+            ),
+            # Day 2: exceeds budget (180 + 90 = 270 > 120) -> redistributed to <= 120
+            RawPlanDay(
+                day=2,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic="Waves", minutes=180, activity=Activity.LEARN),
+                    RawPlanSession(subject="Maths", topic="Vectors", minutes=90, activity=Activity.PRACTICE),
+                ],
+            ),
+            # Day 3: duplicate day entries merged, then redistributed
+            RawPlanDay(
+                day=3,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic="Thermo", minutes=80, activity=Activity.REVISE),
+                ],
+            ),
+            RawPlanDay(
+                day=3,
+                sessions=[
+                    RawPlanSession(subject="Maths", topic="Algebra", minutes=80, activity=Activity.TEST),
+                ],
+            ),
+        ],
+        tips=["Tip 1", "Tip 2", "Tip 3"],
+    )
+    mock_service.generate_json = AsyncMock(return_value=(mock_output, mock_meta))
+    app.dependency_overrides[get_gemma_service] = lambda: mock_service
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.post(
+            "/api/study-plan",
+            json={
+                "subjects": [{"name": "Physics"}, {"name": "Maths"}],
+                "daily_hours": 2.0,
+            },
+        )
+    assert res.status_code == 200
+    days = res.json()["data"]["days"]
+    # Day 1 exact boundary unchanged
+    assert [s["minutes"] for s in days[0]["sessions"]] == [70, 50]
+    # Day 2 redistributed to exact 120
+    assert sum(s["minutes"] for s in days[1]["sessions"]) == 120
+    assert all(s["minutes"] >= 5 for s in days[1]["sessions"])
+    # Day 3 merged both sessions and redistributed to 120
+    assert len(days[2]["sessions"]) == 2
+    assert sum(s["minutes"] for s in days[2]["sessions"]) == 120
+    for day in days:
+        assert sum(s["minutes"] for s in day["sessions"]) <= 120
+
+
+@pytest.mark.asyncio
+async def test_study_plan_minimum_budget_and_deadline_filtering_before_budget(mock_meta):
+    today = date.today()
+    d1_str = today.isoformat()
+    d2_str = (today + timedelta(days=1)).isoformat()
+
+    mock_service = MagicMock()
+    mock_output = PlanOutput(
+        summary="Minimum budget and deadline test.",
+        days=[
+            # Day 1: 8 sessions * 5 min = 40 > 30 min -> trims trailing sessions to fit 30 min
+            RawPlanDay(
+                day=1,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic=f"Topic {i}", minutes=20, activity=Activity.LEARN)
+                    for i in range(8)
+                ],
+            ),
+            # Day 2: Physics deadline was Day 1, so Physics (60m) is dropped before budget check;
+            # Maths (30m) fits 30 min budget untouched.
+            RawPlanDay(
+                day=2,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic="Late", minutes=60, activity=Activity.REVISE),
+                    RawPlanSession(subject="Maths", topic="OnTime", minutes=30, activity=Activity.PRACTICE),
+                ],
+            ),
+        ],
+        tips=["Tip 1", "Tip 2"],
+    )
+    mock_service.generate_json = AsyncMock(return_value=(mock_output, mock_meta))
+    app.dependency_overrides[get_gemma_service] = lambda: mock_service
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.post(
+            "/api/study-plan",
+            json={
+                "subjects": [
+                    {"name": "Physics", "deadline": d1_str},
+                    {"name": "Maths", "deadline": d2_str},
+                ],
+                "daily_hours": 0.5,
+                "start_date": d1_str,
+            },
+        )
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert sum(s["minutes"] for s in data["days"][0]["sessions"]) <= 30
+    assert all(s["minutes"] >= 5 for s in data["days"][0]["sessions"])
+    assert [s["subject"] for s in data["days"][1]["sessions"]] == ["Maths"]
+    assert data["days"][1]["sessions"][0]["minutes"] == 30
+    assert any("trimmed" in tip.lower() for tip in data["tips"])
+
     mock_service = MagicMock()
     mock_service.generate_json = AsyncMock(
         return_value=(
@@ -528,3 +647,122 @@ async def test_rate_limiting_21st_request():
         assert body["error"]["retryable"] is True
 
     limiter.reset()
+
+
+@pytest.mark.asyncio
+async def test_study_plan_strict_daily_budget_redistribution_and_exact_boundary(mock_meta):
+    mock_service = MagicMock()
+    mock_output = PlanOutput(
+        summary="Strict budget test.",
+        days=[
+            # Day 1: exact boundary (120 mins == 2.0 * 60) -> unchanged
+            RawPlanDay(
+                day=1,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic="Optics", minutes=70, activity=Activity.LEARN),
+                    RawPlanSession(subject="Maths", topic="Calculus", minutes=50, activity=Activity.PRACTICE),
+                ],
+            ),
+            # Day 2: exceeds budget (180 + 90 = 270 > 120) -> redistributed to <= 120
+            RawPlanDay(
+                day=2,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic="Waves", minutes=180, activity=Activity.LEARN),
+                    RawPlanSession(subject="Maths", topic="Vectors", minutes=90, activity=Activity.PRACTICE),
+                ],
+            ),
+            # Day 3: duplicate day entries merged, then redistributed
+            RawPlanDay(
+                day=3,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic="Thermo", minutes=80, activity=Activity.REVISE),
+                ],
+            ),
+            RawPlanDay(
+                day=3,
+                sessions=[
+                    RawPlanSession(subject="Maths", topic="Algebra", minutes=80, activity=Activity.TEST),
+                ],
+            ),
+        ],
+        tips=["Tip 1", "Tip 2", "Tip 3"],
+    )
+    mock_service.generate_json = AsyncMock(return_value=(mock_output, mock_meta))
+    app.dependency_overrides[get_gemma_service] = lambda: mock_service
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.post(
+            "/api/study-plan",
+            json={
+                "subjects": [{"name": "Physics"}, {"name": "Maths"}],
+                "daily_hours": 2.0,
+            },
+        )
+    assert res.status_code == 200
+    days = res.json()["data"]["days"]
+    # Day 1 exact boundary unchanged
+    assert [s["minutes"] for s in days[0]["sessions"]] == [70, 50]
+    # Day 2 redistributed to exact 120
+    assert sum(s["minutes"] for s in days[1]["sessions"]) == 120
+    assert all(s["minutes"] >= 5 for s in days[1]["sessions"])
+    # Day 3 merged both sessions and redistributed to 120
+    assert len(days[2]["sessions"]) == 2
+    assert sum(s["minutes"] for s in days[2]["sessions"]) == 120
+    for day in days:
+        assert sum(s["minutes"] for s in day["sessions"]) <= 120
+
+
+@pytest.mark.asyncio
+async def test_study_plan_minimum_budget_and_deadline_filtering_before_budget(mock_meta):
+    today = date.today()
+    d1_str = today.isoformat()
+    d2_str = (today + timedelta(days=1)).isoformat()
+
+    mock_service = MagicMock()
+    mock_output = PlanOutput(
+        summary="Minimum budget and deadline test.",
+        days=[
+            # Day 1: 8 sessions * 5 min = 40 > 30 min -> trims trailing sessions to fit 30 min
+            RawPlanDay(
+                day=1,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic=f"Topic {i}", minutes=20, activity=Activity.LEARN)
+                    for i in range(8)
+                ],
+            ),
+            # Day 2: Physics deadline was Day 1, so Physics (60m) is dropped before budget check;
+            # Maths (30m) fits 30 min budget untouched.
+            RawPlanDay(
+                day=2,
+                sessions=[
+                    RawPlanSession(subject="Physics", topic="Late", minutes=60, activity=Activity.REVISE),
+                    RawPlanSession(subject="Maths", topic="OnTime", minutes=30, activity=Activity.PRACTICE),
+                ],
+            ),
+        ],
+        tips=["Tip 1", "Tip 2"],
+    )
+    mock_service.generate_json = AsyncMock(return_value=(mock_output, mock_meta))
+    app.dependency_overrides[get_gemma_service] = lambda: mock_service
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        res = await client.post(
+            "/api/study-plan",
+            json={
+                "subjects": [
+                    {"name": "Physics", "deadline": d1_str},
+                    {"name": "Maths", "deadline": d2_str},
+                ],
+                "daily_hours": 0.5,
+                "start_date": d1_str,
+            },
+        )
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert sum(s["minutes"] for s in data["days"][0]["sessions"]) <= 30
+    assert all(s["minutes"] >= 5 for s in data["days"][0]["sessions"])
+    assert [s["subject"] for s in data["days"][1]["sessions"]] == ["Maths"]
+    assert data["days"][1]["sessions"][0]["minutes"] == 30
+    assert any("trimmed" in tip.lower() for tip in data["tips"])

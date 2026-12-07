@@ -875,6 +875,64 @@ async def answer_adaptive_quiz(
         return {"ok": True, "data": data, "meta": meta}
 
 
+MIN_PLAN_SESSION_MINUTES = 5
+MAX_PLAN_SESSION_MINUTES = 240
+
+
+def enforce_daily_budget(
+    sessions: List[PlanSession],
+    daily_minutes: int,
+) -> Tuple[List[PlanSession], bool]:
+    """
+    Strictly enforce sum(session.minutes) <= daily_minutes.
+    Proportionally redistributes durations while preserving positive >= 5 min
+    sessions, and drops lowest-priority (trailing) sessions only if needed.
+    """
+    if not sessions:
+        return [], False
+
+    total_minutes = sum(s.minutes for s in sessions)
+    if total_minutes <= daily_minutes:
+        return sessions, False
+
+    max_sessions = max(0, daily_minutes // MIN_PLAN_SESSION_MINUTES)
+    trimmed = len(sessions) > max_sessions
+    kept = list(sessions[:max_sessions]) if trimmed else list(sessions)
+    if not kept:
+        return [], True
+
+    base_total = len(kept) * MIN_PLAN_SESSION_MINUTES
+    distributable = daily_minutes - base_total
+    weights = [max(1, s.minutes) for s in kept]
+    total_weight = sum(weights)
+
+    extras = [(distributable * w) // total_weight for w in weights]
+    remainder = distributable - sum(extras)
+
+    if remainder > 0:
+        # Deterministic largest-remainder distribution (tie-break by earlier index)
+        order = sorted(
+            range(len(kept)),
+            key=lambda i: (-((distributable * weights[i]) % total_weight), i),
+        )
+        for idx in order[:remainder]:
+            extras[idx] += 1
+
+    adjusted: List[PlanSession] = []
+    for i, sess in enumerate(kept):
+        minutes = min(MAX_PLAN_SESSION_MINUTES, MIN_PLAN_SESSION_MINUTES + extras[i])
+        adjusted.append(
+            PlanSession(
+                id=sess.id,
+                subject=sess.subject,
+                topic=sess.topic,
+                minutes=minutes,
+                activity=sess.activity,
+            )
+        )
+    return adjusted, trimmed
+
+
 @app.post("/api/study-plan", response_model=SuccessEnvelope[PlanData])
 @limiter.limit(settings.rate_limit)
 async def generate_study_plan(
@@ -968,44 +1026,39 @@ async def generate_study_plan(
             f"Note: Could not schedule all topics for {', '.join(missing_subjects)} within the available time."
         )
         tips_list = tips_list[:5]
-
-    # 2. Map day objects (drop days outside 1..horizon_days; fill missing days with rest day)
+    # 2. Map day objects (merge duplicate days, drop out-of-range days, fill rest days)
     days_by_num: Dict[int, List[PlanSession]] = {}
     for day_obj in output.days:
         if 1 <= day_obj.day <= horizon_days:
-            clean_sessions: List[PlanSession] = []
+            day_sessions = days_by_num.setdefault(day_obj.day, [])
             day_date = start_d + timedelta(days=day_obj.day - 1)
 
-            for s_idx, sess in enumerate(day_obj.sessions):
+            for sess in day_obj.sessions:
                 # Drop session if subject has a deadline earlier than this day's date
                 sub_deadline = subject_deadlines_map.get(sess.subject.strip().lower())
                 if sub_deadline is not None and sub_deadline < day_date:
                     logger.info("Dropping a plan session after its subject deadline (day=%s)", day_obj.day)
                     continue
 
-                session_id = f"d{day_obj.day}-s{len(clean_sessions) + 1}"
-                clean_sessions.append(
+                session_id = f"d{day_obj.day}-s{len(day_sessions) + 1}"
+                day_sessions.append(
                     PlanSession(
                         id=session_id,
                         subject=sess.subject.strip(),
                         topic=sess.topic.strip(),
-                        minutes=max(5, min(240, sess.minutes)),
+                        minutes=max(MIN_PLAN_SESSION_MINUTES, min(MAX_PLAN_SESSION_MINUTES, sess.minutes)),
                         activity=sess.activity,
                     )
                 )
-            days_by_num[day_obj.day] = clean_sessions
 
     processed_days: List[PlanDay] = []
+    any_trimmed = False
     for d_num in range(1, horizon_days + 1):
         d_date_str = (start_d + timedelta(days=d_num - 1)).isoformat()
-        sessions = days_by_num.get(d_num, [])
-
-        # Check total daily minutes warning
-        total_day_minutes = sum(s.minutes for s in sessions)
-        if total_day_minutes > (daily_minutes * 1.1):
-            logger.warning(
-                f"Day {d_num} total minutes ({total_day_minutes}) exceeds daily_hours limit ({daily_minutes})"
-            )
+        raw_sessions = days_by_num.get(d_num, [])
+        sessions, trimmed = enforce_daily_budget(raw_sessions, daily_minutes)
+        if trimmed:
+            any_trimmed = True
 
         processed_days.append(
             PlanDay(
@@ -1014,6 +1067,12 @@ async def generate_study_plan(
                 sessions=sessions,
             )
         )
+
+    if any_trimmed:
+        tips_list.append(
+            "Some lower-priority sessions were trimmed to stay within your daily study-time limit."
+        )
+        tips_list = tips_list[:5]
 
     data = PlanData(
         summary=output.summary.strip(),

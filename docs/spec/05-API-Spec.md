@@ -217,7 +217,7 @@ Validation: exactly 5 questions; each has non-empty `question`, **4 distinct non
 - The model returns `day` as an integer 1…N; the **backend** adds `date` and `id`s.
 - Drop days outside 1…`horizon_days`; fill missing days with `sessions: []` (rest day); sort by `day`.
 - Drop any session whose subject has a deadline earlier than that day's date (match subject names case-insensitively; unmatched names are kept).
-- Clamp `minutes` to 5–240. If a day's total exceeds `daily_hours × 60 × 1.1`, log a warning (no failure).
+- Clamp `minutes` to 5–240. Strictly enforce `sum(session.minutes) <= daily_hours × 60` per day: merge duplicate day entries after deadline filtering, proportionally redistribute durations if a day exceeds the budget (keeping positive ≥ 5-minute sessions), and drop lowest-priority trailing sessions with an explanatory tip if all sessions cannot fit.
 - Each requested subject must appear at least once; if not, retry once; if still missing, return the plan as is and add a note in `tips`.
 - `tips`: 3–5 strings (clamped).
 
