@@ -260,29 +260,33 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
 
       {['idle', 'starting', 'start-error'].includes(status) && (
         <form onSubmit={handleStart} className="space-y-4">
-          <label className="block space-y-1.5">
+          <label htmlFor="adaptive-content-input" className="block space-y-1.5">
             <span className="block text-xs font-bold text-gray-700 dark:text-gray-300">
               {t('adaptiveInputLabel')}
             </span>
             <textarea
+              id="adaptive-content-input"
               value={content}
               onChange={(event) => setContent(event.target.value)}
               rows={4}
               maxLength={6000}
+              aria-describedby="adaptive-content-hint"
+              aria-invalid={content.length > 0 && !validContent}
               disabled={status === 'starting'}
               className="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:focus:ring-indigo-400"
               placeholder={t('quizPlaceholder')}
             />
-            <span className="flex justify-between text-[11px] text-gray-500 dark:text-gray-400">
+            <span id="adaptive-content-hint" className="flex justify-between text-[11px] text-gray-500 dark:text-gray-400">
               <span>{t('quizChars')}</span>
               <span>{content.length} / 6000</span>
             </span>
           </label>
 
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+            <label htmlFor="adaptive-difficulty-select" className="flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
               {t('difficulty')}
               <select
+                id="adaptive-difficulty-select"
                 value={difficulty}
                 onChange={(event) => setDifficulty(event.target.value)}
                 disabled={status === 'starting'}
@@ -296,7 +300,7 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
             <button
               type="submit"
               disabled={!validContent || status === 'starting'}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:text-gray-700 dark:disabled:text-gray-200 disabled:opacity-100"
             >
               <Sparkles className="h-4 w-4" />
               {status === 'starting' ? t('adaptiveStarting') : t('startAdaptiveQuiz')}
@@ -375,28 +379,34 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
               ref={questionHeadingRef}
               id="adaptive-current-question"
               tabIndex={-1}
-              className="text-sm font-bold text-gray-900 dark:text-gray-100"
+              className="text-sm font-bold text-gray-900 dark:text-gray-100 outline-none"
             >
               {question.number}. {question.question}
             </legend>
-            {question.options.map((option, index) => (
-              <button
-                key={`${question.id}-${index}`}
-                type="button"
-                role="radio"
-                aria-checked={selectedIndex === index}
-                tabIndex={selectedIndex === index || (selectedIndex === null && index === 0) ? 0 : -1}
-                onClick={() => setSelectedIndex(index)}
-                className={`flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left text-xs transition motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
-                  selectedIndex === index
-                    ? 'border-indigo-500 bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-100'
-                    : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-gray-800 dark:text-gray-200'
-                }`}
-              >
-                <span className="font-bold">{String.fromCharCode(65 + index)}.</span>
-                <span>{option}</span>
-              </button>
-            ))}
+            <div
+              role="radiogroup"
+              aria-labelledby="adaptive-current-question"
+              className="space-y-3"
+            >
+              {question.options.map((option, index) => (
+                <button
+                  key={`${question.id}-${index}`}
+                  type="button"
+                  role="radio"
+                  aria-checked={selectedIndex === index}
+                  tabIndex={selectedIndex === index || (selectedIndex === null && index === 0) ? 0 : -1}
+                  onClick={() => setSelectedIndex(index)}
+                  className={`flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left text-xs transition motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                    selectedIndex === index
+                      ? 'border-indigo-500 bg-indigo-100 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-100'
+                      : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-gray-800 dark:text-gray-200'
+                  }`}
+                >
+                  <span className="font-bold">{String.fromCharCode(65 + index)}.</span>
+                  <span>{option}</span>
+                </button>
+              ))}
+            </div>
           </fieldset>
 
           {status === 'answer-error' && (
@@ -427,7 +437,7 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
                 type="button"
                 disabled={selectedIndex === null}
                 onClick={() => submitAnswer()}
-                className="min-h-11 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                className="min-h-11 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:text-gray-700 dark:disabled:text-gray-200 disabled:opacity-100"
               >
                 {t('submitAdaptiveAnswer')}
               </button>
@@ -436,7 +446,7 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
                   type="button"
                   disabled={selectedIndex === null}
                   onClick={() => submitAnswer({ finish: true, finishReason: 'user_stopped' })}
-                  className="min-h-11 rounded-xl border border-gray-300 dark:border-gray-600 px-4 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200 disabled:opacity-50"
+                  className="min-h-11 rounded-xl border border-gray-300 dark:border-gray-600 px-4 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200 disabled:bg-gray-200 dark:disabled:bg-gray-800 disabled:text-gray-600 dark:disabled:text-gray-400 disabled:opacity-100"
                 >
                   {t('finishAdaptiveQuiz')}
                 </button>

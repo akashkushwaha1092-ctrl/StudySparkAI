@@ -56,7 +56,7 @@ export function ExplainResult({ result, onQuizMe, language = 'en' }) {
     >
       {/* Header & Title */}
       <div className="flex items-start justify-between gap-4 border-b border-gray-100 dark:border-gray-800 pb-4">
-        <div>
+        <div className="min-w-0">
           <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block mb-1">
             {t('explanation')}
           </span>
@@ -71,14 +71,15 @@ export function ExplainResult({ result, onQuizMe, language = 'en' }) {
         </div>
 
         <button
+          type="button"
           onClick={handleCopy}
-          className="inline-flex min-h-11 min-w-11 items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition"
+          className="inline-flex min-h-11 min-w-11 flex-shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition"
           aria-label="Copy explanation to clipboard"
         >
           {copied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-emerald-600 dark:text-emerald-400">{t('copied')}</span>
+              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+              <span className="text-emerald-700 dark:text-emerald-400">{t('copied')}</span>
             </>
           ) : (
             <>
@@ -234,13 +235,15 @@ export default function ExplainPanel({ onQuizMe, initialTopic = '' }) {
             onChange={(e) => setTopic(e.target.value)}
             rows={2}
             maxLength={500}
+            aria-describedby="explain-topic-hint"
+            aria-invalid={topic.length > 0 && topic.trim().length < 3}
             placeholder={t('topicPlaceholder')}
             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:focus:ring-indigo-400 transition"
             required
           />
-          <div className="flex justify-between items-center text-[11px] text-gray-400">
+          <div id="explain-topic-hint" className="flex justify-between items-center text-[11px] text-gray-400">
             <span>{t('minimum3')}</span>
-            <span className={topic.length > 450 ? 'text-amber-500 font-semibold' : ''}>
+            <span className={topic.length > 450 ? 'text-amber-700 dark:text-amber-400 font-semibold' : ''}>
               {topic.length} / 500
             </span>
           </div>
@@ -311,6 +314,9 @@ export default function ExplainPanel({ onQuizMe, initialTopic = '' }) {
 
       {/* Results / Status Area */}
       <div className="pt-2">
+        <div className="sr-only" aria-live="polite">
+          {status === 'success' && result ? `${t('explanationReady')}: ${result.title}` : ''}
+        </div>
         {status === 'loading' && <StatusMessage type="loading" message={t('craftingExplanation')} />}
         {status === 'error' && (
           <StatusMessage type="error" message={errorMessage} onRetry={handleSubmit} />

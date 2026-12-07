@@ -216,11 +216,11 @@ export function QuizResult({ quiz, onNewQuiz, language = 'en', onCompleteQuiz })
     >
       {/* Progress header */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
           <span className="font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
             {t('question')} {currentIndex + 1} {t('of')} {questions.length}
           </span>
-          <span>Topic: {quiz.topic}</span>
+          <span className="min-w-0">Topic: {quiz.topic}</span>
         </div>
         <div className="w-full h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
           <div
@@ -262,7 +262,7 @@ export function QuizResult({ quiz, onNewQuiz, language = 'en', onCompleteQuiz })
               optionStyle =
                 'border-red-500 bg-red-50/80 dark:bg-red-950/40 text-red-900 dark:text-red-200 font-semibold';
             } else {
-              optionStyle = 'opacity-60 border-gray-200 dark:border-gray-700';
+              optionStyle = 'border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-[#161922] text-gray-600 dark:text-gray-300';
             }
           } else if (isSelected) {
             optionStyle =
@@ -296,15 +296,15 @@ export function QuizResult({ quiz, onNewQuiz, language = 'en', onCompleteQuiz })
               </div>
 
               {checked && isCorrect && (
-                <div className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex-shrink-0">
-                  <Check className="w-4 h-4" />
-                  <span className="hidden sm:inline">Correct</span>
+                <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold text-xs flex-shrink-0">
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                  <span>{t('correctLabel')}</span>
                 </div>
               )}
               {checked && isSelected && !isCorrect && (
-                <div className="flex items-center gap-1 text-red-600 dark:text-red-400 font-bold text-xs flex-shrink-0">
-                  <X className="w-4 h-4" />
-                  <span className="hidden sm:inline">Incorrect</span>
+                <div className="flex items-center gap-1 text-red-700 dark:text-red-400 font-bold text-xs flex-shrink-0">
+                  <X className="w-4 h-4" aria-hidden="true" />
+                  <span>{t('incorrectLabel')}</span>
                 </div>
               )}
             </button>
@@ -314,7 +314,11 @@ export function QuizResult({ quiz, onNewQuiz, language = 'en', onCompleteQuiz })
 
       {/* Explanation Banner after Checking */}
       {checked && (
-        <div className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-xs leading-relaxed space-y-1 animate-fadeIn">
+        <div
+          role="status"
+          aria-live="polite"
+          className="p-3.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 text-xs leading-relaxed space-y-1 animate-fadeIn"
+        >
           <span className="font-bold text-indigo-700 dark:text-indigo-300 block">
             {t('explanationLabel')}
           </span>
@@ -429,11 +433,13 @@ export default function QuizPanel({ initialContent = '' }) {
             onChange={(e) => setContent(e.target.value)}
             rows={4}
             maxLength={6000}
+            aria-describedby="quiz-content-hint"
+            aria-invalid={content.length > 0 && !isValid}
             placeholder={t('quizPlaceholder')}
             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:focus:ring-indigo-400 transition"
             required
           />
-          <div className="flex justify-between items-center text-[11px] text-gray-400">
+          <div id="quiz-content-hint" className="flex justify-between items-center text-[11px] text-gray-400">
             <span>{t('quizChars')}</span>
             <span>{content.length} / 6000</span>
           </div>
@@ -487,6 +493,9 @@ export default function QuizPanel({ initialContent = '' }) {
 
       {/* Quiz Area */}
       <div className="pt-2">
+        <div className="sr-only" aria-live="polite">
+          {status === 'success' && quiz ? `${t('quizReady')}: ${quiz.topic}` : ''}
+        </div>
         {status === 'loading' && <StatusMessage type="loading" message={t('draftingQuestions')} />}
         {status === 'error' && (
           <StatusMessage type="error" message={errorMessage} onRetry={handleSubmit} />

@@ -56,7 +56,7 @@ export function SummaryResult({ result, onQuizMe, language = 'en' }) {
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-4 border-b border-gray-100 dark:border-gray-800 pb-4">
-        <div>
+        <div className="min-w-0">
           <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block mb-1">
             {t('summaryType')}
           </span>
@@ -71,14 +71,15 @@ export function SummaryResult({ result, onQuizMe, language = 'en' }) {
         </div>
 
         <button
+          type="button"
           onClick={handleCopy}
-          className="inline-flex min-h-11 min-w-11 items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition"
+          className="inline-flex min-h-11 min-w-11 flex-shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition"
           aria-label="Copy summary to clipboard"
         >
           {copied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-emerald-600 dark:text-emerald-400">{t('copied')}</span>
+              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+              <span className="text-emerald-700 dark:text-emerald-400">{t('copied')}</span>
             </>
           ) : (
             <>
@@ -223,6 +224,8 @@ export default function SummaryPanel({ onQuizMe }) {
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={8}
+            aria-describedby={isTooLong ? 'summary-notes-hint summary-notes-error' : 'summary-notes-hint'}
+            aria-invalid={isTooShort || isTooLong}
             placeholder={t('notesPlaceholder')}
             className={`w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm focus:outline-none focus:ring-2 transition ${
               isTooLong
@@ -232,16 +235,16 @@ export default function SummaryPanel({ onQuizMe }) {
             required
           />
 
-          <div className="flex justify-between items-center text-[11px]">
-            <span className={isTooShort ? 'text-amber-500 font-semibold' : 'text-gray-400'}>
+          <div id="summary-notes-hint" className="flex justify-between items-center text-[11px]">
+            <span className={isTooShort ? 'text-amber-700 dark:text-amber-400 font-semibold' : isTooLong ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-gray-400'}>
               {isTooShort ? t('needs50') : isTooLong ? t('over8000') : t('charRange')}
             </span>
             <span
               className={
                 isTooLong
-                  ? 'text-red-500 font-bold'
+                  ? 'text-red-600 dark:text-red-400 font-bold'
                   : charCount > 7200
-                  ? 'text-amber-500 font-semibold'
+                  ? 'text-amber-700 dark:text-amber-400 font-semibold'
                   : 'text-gray-400'
               }
             >
@@ -250,7 +253,7 @@ export default function SummaryPanel({ onQuizMe }) {
           </div>
 
           {isTooLong && (
-            <p className="text-xs text-red-500">
+            <p id="summary-notes-error" className="text-xs text-red-600 dark:text-red-400 font-medium">
               {t('shortenNotes')}
             </p>
           )}
@@ -303,6 +306,9 @@ export default function SummaryPanel({ onQuizMe }) {
 
       {/* Results / Status Area */}
       <div className="pt-2">
+        <div className="sr-only" aria-live="polite">
+          {status === 'success' && result ? t('summaryReady') : ''}
+        </div>
         {status === 'loading' && <StatusMessage type="loading" message={t('synthesizing')} />}
         {status === 'error' && (
           <StatusMessage type="error" message={errorMessage} onRetry={handleSubmit} />
