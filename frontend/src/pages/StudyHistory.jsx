@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
 import { useStudyHistory } from '../hooks/useStudyHistory';
 import { ExplainResult } from '../components/ExplainPanel';
@@ -39,7 +39,7 @@ const TYPE_CONFIG = {
   summary: {
     icon: FileText,
     labelKey: 'summaryType',
-    color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800',
+    color: 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800',
   },
   quiz: {
     icon: CheckCircle2,
@@ -64,6 +64,32 @@ export default function StudyHistory({ onNavigateToTool }) {
   const [activeTab, setActiveTab] = useState('all');
   const [viewingItem, setViewingItem] = useState(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const clearCancelRef = useRef(null);
+  const detailHeadingRef = useRef(null);
+
+  useEffect(() => {
+    if (showClearConfirm) {
+      clearCancelRef.current?.focus();
+    }
+  }, [showClearConfirm]);
+
+  useEffect(() => {
+    if (viewingItem?.type === 'adaptive') {
+      detailHeadingRef.current?.focus();
+    }
+  }, [viewingItem]);
+
+  const handleTabKeyDown = (event) => {
+    const movement = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!movement) return;
+    const tabs = Array.from(event.currentTarget.querySelectorAll('[role="tab"]'));
+    const currentIndex = tabs.indexOf(event.target);
+    if (currentIndex < 0 || tabs.length === 0) return;
+    event.preventDefault();
+    const nextIndex = (currentIndex + movement + tabs.length) % tabs.length;
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  };
 
   const filteredItems =
     activeTab === 'all'
@@ -104,8 +130,9 @@ export default function StudyHistory({ onNavigateToTool }) {
         <div className="flex items-center gap-2 self-start sm:self-auto">
           {history.length === 0 && (
             <button
+              type="button"
               onClick={seedDemoData}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/50 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition"
+              className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/50 dark:bg-indigo-950/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>{t('loadDemo')}</span>
@@ -116,7 +143,7 @@ export default function StudyHistory({ onNavigateToTool }) {
             <button
               type="button"
               onClick={() => setShowClearConfirm(true)}
-              className="text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-semibold px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 transition flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
+              className="min-h-11 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-semibold px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 transition flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>{t('clearAll')}</span>
@@ -124,7 +151,7 @@ export default function StudyHistory({ onNavigateToTool }) {
           )}
 
           {showClearConfirm && (
-            <div className="flex items-center gap-2 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/80 px-3 py-1.5 rounded-xl">
+            <div role="alertdialog" aria-label={t('deleteItems', { count: history.length })} className="flex flex-wrap items-center gap-2 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/80 px-3 py-1.5 rounded-xl">
               <span className="text-xs font-semibold text-red-700 dark:text-red-300">
                 {t('deleteItems', { count: history.length })}
               </span>
@@ -135,14 +162,15 @@ export default function StudyHistory({ onNavigateToTool }) {
                   setShowClearConfirm(false);
                   setViewingItem(null);
                 }}
-                className="text-xs bg-red-600 hover:bg-red-700 text-white font-bold px-2 py-0.5 rounded transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
+                className="min-h-11 text-xs bg-red-600 hover:bg-red-700 text-white font-bold px-3 py-1.5 rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
               >
                 {t('deleteYes')}
               </button>
               <button
+                ref={clearCancelRef}
                 type="button"
                 onClick={() => setShowClearConfirm(false)}
-                className="text-xs text-gray-600 dark:text-gray-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
+                className="min-h-11 px-2 text-xs text-gray-700 dark:text-gray-300 hover:underline rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
               >
                 {t('cancel')}
               </button>
@@ -152,7 +180,7 @@ export default function StudyHistory({ onNavigateToTool }) {
       </div>
 
       {/* Stats strip */}
-      <div className="grid grid-cols-4 gap-2 sm:gap-4 p-4 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] shadow-sm text-center">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 p-4 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] shadow-sm text-center">
         <div>
           <span className="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">
             {t('quizzesTaken')}
@@ -165,7 +193,7 @@ export default function StudyHistory({ onNavigateToTool }) {
           <span className="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">
             {t('bestScore')}
           </span>
-          <span className="text-base sm:text-xl font-bold text-emerald-600 dark:text-emerald-400">
+          <span className="text-base sm:text-xl font-bold text-emerald-700 dark:text-emerald-400">
             {stats.bestScore}
           </span>
         </div>
@@ -192,7 +220,11 @@ export default function StudyHistory({ onNavigateToTool }) {
         <div className="space-y-3 p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border-2 border-indigo-500/40 dark:border-indigo-500/30 shadow-lg">
           <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+              <span
+                ref={detailHeadingRef}
+                tabIndex={-1}
+                className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 outline-none"
+              >
                 {t('viewingSaved', { type: t(TYPE_CONFIG[viewingItem.type]?.labelKey || 'explanationType') })}
               </span>
               <span className="text-xs text-gray-400">
@@ -207,7 +239,7 @@ export default function StudyHistory({ onNavigateToTool }) {
             <button
               type="button"
               onClick={() => setViewingItem(null)}
-              className="p-1 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
+              className="min-h-11 min-w-11 flex items-center justify-center p-1 rounded-lg text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
               aria-label={t('closeView')}
             >
               <X className="w-5 h-5" />
@@ -247,7 +279,12 @@ export default function StudyHistory({ onNavigateToTool }) {
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-[#E5E3DA] dark:border-[#2C3140] gap-1 overflow-x-auto">
+      <div
+        role="tablist"
+        aria-label={t('history')}
+        onKeyDown={handleTabKeyDown}
+        className="flex border-b border-[#E5E3DA] dark:border-[#2C3140] gap-1 overflow-x-auto"
+      >
         {TABS.map((tab) => {
           const count =
             tab.id === 'all'
@@ -256,8 +293,12 @@ export default function StudyHistory({ onNavigateToTool }) {
           return (
             <button
               key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              tabIndex={activeTab === tab.id ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 text-xs font-semibold border-b-2 transition -mb-px whitespace-nowrap flex items-center gap-1.5 ${
+              className={`min-h-11 px-4 py-2 text-xs font-semibold border-b-2 transition -mb-px whitespace-nowrap flex items-center gap-1.5 ${
                 activeTab === tab.id
                   ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400'
                   : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'
@@ -330,7 +371,7 @@ export default function StudyHistory({ onNavigateToTool }) {
                   <button
                     type="button"
                     onClick={() => setViewingItem(isViewing ? null : item)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-xs font-semibold text-indigo-700 dark:text-indigo-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
+                    className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-xs font-semibold text-indigo-700 dark:text-indigo-300 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>{isViewing ? t('hide') : t('open')}</span>
@@ -342,7 +383,7 @@ export default function StudyHistory({ onNavigateToTool }) {
                       removeEntry(item.id);
                       if (viewingItem?.id === item.id) setViewingItem(null);
                     }}
-                    className="p-1.5 rounded-xl text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
+                    className="min-h-11 min-w-11 flex items-center justify-center p-1.5 rounded-xl text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
                     title={t('deleteItem')}
                     aria-label={t('deleteItem')}
                   >
@@ -372,14 +413,15 @@ export default function StudyHistory({ onNavigateToTool }) {
               <button
                 type="button"
                 onClick={() => onNavigateToTool('explain')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
+                className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
               >
                 <span>{t('startLearning')}</span>
               </button>
             )}
             <button
+              type="button"
               onClick={seedDemoData}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs font-semibold transition"
+              className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs font-semibold transition"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
               <span>{t('loadSampleData')}</span>
