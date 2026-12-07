@@ -3,7 +3,10 @@ import uuid
 import time
 import random
 import re
-from typing import Dict, Any, List
+import asyncio
+import secrets
+from dataclasses import dataclass, field
+from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime, date, timedelta
 
 from fastapi import FastAPI, Request, Response, status, Depends
@@ -37,6 +40,7 @@ from schemas import (
     AdaptiveAnswerRecord,
     AdaptiveQuizStartData,
     AdaptiveQuizAnswerData,
+    AdaptiveQuizPublicQuestion,
     AdaptiveNextAction,
     AdaptiveCompletionReason,
     adaptive_next_level,
@@ -260,14 +264,126 @@ async def generic_error_handler(request: Request, exc: Exception):
 # ============================================================================
 
 ADAPTIVE_QUESTION_LIMIT = 10
+ADAPTIVE_SESSION_TTL_SECONDS = 1800  # 30 minutes
+MAX_ADAPTIVE_SESSIONS = 500
 
 
-def adaptive_session_id(session_nonce: str) -> str:
-    value = uuid.uuid5(
-        uuid.NAMESPACE_URL,
-        f"studyspark-ai:adaptive-quiz:{session_nonce}",
+def to_public_adaptive_question(question: AdaptiveQuizQuestion) -> AdaptiveQuizPublicQuestion:
+    return AdaptiveQuizPublicQuestion(
+        id=question.id,
+        number=question.number,
+        question=question.question,
+        options=question.options,
+        concept_tags=question.concept_tags,
+        source_anchor=question.source_anchor,
+        difficulty=question.difficulty,
+        is_practice=question.is_practice,
     )
-    return f"aq_{value.hex}"
+
+
+@dataclass
+class PendingAdaptiveAnswer:
+    answer_id: str
+    question_id: str
+    selected_index: int
+    is_correct: bool
+    explanation: str
+
+
+@dataclass
+class AdaptiveQuizSession:
+    session_id: str
+    session_nonce: str
+    topic: str
+    content: str
+    language: str
+    initial_difficulty: Difficulty
+    current_question: AdaptiveQuizQuestion
+    start_data: AdaptiveQuizStartData
+    start_meta: ResponseMeta
+    answer_history: List[AdaptiveAnswerRecord] = field(default_factory=list)
+    score: int = 0
+    weak_concepts: List[str] = field(default_factory=list)
+    completed: bool = False
+    pending_answer: Optional[PendingAdaptiveAnswer] = None
+    completed_answers: Dict[str, Tuple[AdaptiveQuizAnswerData, ResponseMeta]] = field(default_factory=dict)
+    last_accessed: float = field(default_factory=time.monotonic)
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+class AdaptiveSessionStore:
+    def __init__(self, ttl_seconds: int = ADAPTIVE_SESSION_TTL_SECONDS, max_sessions: int = MAX_ADAPTIVE_SESSIONS):
+        self.ttl_seconds = ttl_seconds
+        self.max_sessions = max_sessions
+        self._sessions: Dict[str, AdaptiveQuizSession] = {}
+        self._nonce_index: Dict[str, str] = {}
+        self._guard = asyncio.Lock()
+
+    def _prune_expired(self, now: float) -> None:
+        expired_ids = [
+            sid for sid, sess in self._sessions.items()
+            if (now - sess.last_accessed) > self.ttl_seconds
+        ]
+        for sid in expired_ids:
+            sess = self._sessions.pop(sid, None)
+            if sess and self._nonce_index.get(sess.session_nonce) == sid:
+                self._nonce_index.pop(sess.session_nonce, None)
+
+    def _evict_oldest_if_full(self) -> None:
+        while len(self._sessions) >= self.max_sessions:
+            oldest_sid = min(self._sessions, key=lambda sid: self._sessions[sid].last_accessed)
+            sess = self._sessions.pop(oldest_sid, None)
+            if sess and self._nonce_index.get(sess.session_nonce) == oldest_sid:
+                self._nonce_index.pop(sess.session_nonce, None)
+
+    async def get_by_nonce(self, session_nonce: str) -> Optional[AdaptiveQuizSession]:
+        async with self._guard:
+            now = time.monotonic()
+            self._prune_expired(now)
+            sid = self._nonce_index.get(session_nonce)
+            if not sid:
+                return None
+            sess = self._sessions.get(sid)
+            if not sess:
+                self._nonce_index.pop(session_nonce, None)
+                return None
+            sess.last_accessed = now
+            return sess
+
+    async def get(self, session_id: str) -> Optional[AdaptiveQuizSession]:
+        async with self._guard:
+            now = time.monotonic()
+            self._prune_expired(now)
+            sess = self._sessions.get(session_id)
+            if sess:
+                sess.last_accessed = now
+            return sess
+
+    async def create(self, session: AdaptiveQuizSession) -> AdaptiveQuizSession:
+        async with self._guard:
+            now = time.monotonic()
+            self._prune_expired(now)
+            existing_sid = self._nonce_index.get(session.session_nonce)
+            if existing_sid and existing_sid in self._sessions:
+                existing = self._sessions[existing_sid]
+                existing.last_accessed = now
+                return existing
+            self._evict_oldest_if_full()
+            session.last_accessed = now
+            self._sessions[session.session_id] = session
+            self._nonce_index[session.session_nonce] = session.session_id
+            return session
+
+    def reset(self) -> None:
+        self._sessions.clear()
+        self._nonce_index.clear()
+
+
+adaptive_session_store = AdaptiveSessionStore()
+
+
+def generate_adaptive_session_id() -> str:
+    return f"aq_{secrets.token_hex(16)}"
 
 
 def validate_quiz_topic(output: QuizOutput, content: str) -> None:
@@ -543,6 +659,10 @@ async def start_adaptive_quiz(
     request: Request,
     gemma: GemmaService = Depends(get_gemma_service),
 ):
+    existing = await adaptive_session_store.get_by_nonce(payload.session_nonce)
+    if existing is not None:
+        return {"ok": True, "data": existing.start_data, "meta": existing.start_meta}
+
     system, user = prompts.build_adaptive_start_prompt(
         content=payload.content,
         difficulty=payload.difficulty.value,
@@ -561,15 +681,27 @@ async def start_adaptive_quiz(
         language=payload.language.value,
         post_validate=validate_output,
     )
-    session_id = adaptive_session_id(payload.session_nonce)
+    session_id = generate_adaptive_session_id()
     question = build_adaptive_question(session_id, 1, output, is_practice=False)
     data = AdaptiveQuizStartData(
         session_id=session_id,
         topic=output.topic,
         question_limit=ADAPTIVE_QUESTION_LIMIT,
-        question=question,
+        question=to_public_adaptive_question(question),
     )
-    return {"ok": True, "data": data, "meta": meta}
+    session = AdaptiveQuizSession(
+        session_id=session_id,
+        session_nonce=payload.session_nonce,
+        topic=output.topic,
+        content=payload.content,
+        language=payload.language.value,
+        initial_difficulty=payload.difficulty,
+        current_question=question,
+        start_data=data,
+        start_meta=meta,
+    )
+    stored = await adaptive_session_store.create(session)
+    return {"ok": True, "data": stored.start_data, "meta": stored.start_meta}
 
 
 @app.post("/api/adaptive-quiz/answer", response_model=SuccessEnvelope[AdaptiveQuizAnswerData])
@@ -579,106 +711,168 @@ async def answer_adaptive_quiz(
     request: Request,
     gemma: GemmaService = Depends(get_gemma_service),
 ):
-    validate_adaptive_question(
-        payload.current_question,
-        payload.content,
-        payload.current_question.difficulty,
-    )
-    current_record = make_adaptive_answer_record(
-        payload.current_question,
-        payload.selected_index,
-    )
-    records = [*payload.answer_history, current_record]
-    score = sum(record.selected_index == record.correct_index for record in records)
-    weak_concepts = aggregate_weak_concepts(records)
-    difficulty_history = [record.difficulty for record in records]
-
-    if len(records) >= ADAPTIVE_QUESTION_LIMIT:
-        next_action = AdaptiveNextAction.COMPLETE
-        completion_reason = AdaptiveCompletionReason.QUESTION_LIMIT
-    elif payload.finish:
-        next_action = AdaptiveNextAction.COMPLETE
-        completion_reason = AdaptiveCompletionReason(
-            payload.finish_reason or AdaptiveCompletionReason.USER_STOPPED.value
-        )
-    else:
-        next_action = (
-            AdaptiveNextAction.CONTINUE
-            if current_record.selected_index == current_record.correct_index
-            else AdaptiveNextAction.PRACTICE
-        )
-        completion_reason = None
-
-    practice_reason = None
-    next_question = None
-    if next_action != AdaptiveNextAction.COMPLETE:
-        next_difficulty, is_practice = adaptive_next_level(
-            payload.current_question.difficulty,
-            current_record.selected_index == current_record.correct_index,
-            payload.current_question.is_practice,
-        )
-        target_concept = weak_concepts[0] if is_practice and weak_concepts else ""
-        practice_reason = (
-            adaptive_practice_reason(target_concept, payload.language.value)
-            if target_concept
-            else None
-        )
-        system, user = prompts.build_adaptive_answer_prompt(
-            content=payload.content,
-            current_question=payload.current_question.model_dump(mode="json"),
-            selected_index=payload.selected_index,
-            answer_history=[record.model_dump(mode="json") for record in records],
-            next_difficulty=next_difficulty.value,
-            target_concept=target_concept,
-            is_practice=is_practice,
-            language=payload.language.value,
+    session = await adaptive_session_store.get(payload.session_id)
+    if session is None:
+        raise AppError(
+            code=ErrorCode.VALIDATION_ERROR,
+            message="Adaptive quiz session not found or has expired. Please start a new session.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            retryable=False,
+            details={"field": "session_id", "reason": "session_expired"},
         )
 
-        def validate_output(output: AdaptiveQuizQuestionOutput) -> None:
-            validate_adaptive_question(
-                output,
-                payload.content,
-                next_difficulty,
-                target_concept,
+    async with session.lock:
+        if payload.answer_id in session.completed_answers:
+            cached_data, cached_meta = session.completed_answers[payload.answer_id]
+            return {"ok": True, "data": cached_data, "meta": cached_meta}
+
+        if session.completed:
+            raise AppError(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Adaptive quiz session has already completed.",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                retryable=False,
+                details={"field": "session_id", "reason": "session_completed"},
             )
 
-        output, meta = await gemma.generate_json(
-            system=system,
-            user=user,
-            output_model=AdaptiveQuizQuestionOutput,
-            temperature=0.5,
-            max_output_tokens=1000,
-            language=payload.language.value,
-            post_validate=validate_output,
-        )
-        next_question = build_adaptive_question(
-            payload.session_id,
-            len(records) + 1,
-            output,
-            is_practice=is_practice,
-        )
-    else:
-        meta = ResponseMeta(
-            model=settings.gemma_model,
-            language=payload.language.value,
-            latency_ms=0,
-            attempts=0,
-        )
+        if payload.question_id != session.current_question.id:
+            raise AppError(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Question ID does not match the active question.",
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                retryable=False,
+                details={"field": "question_id", "reason": "stale_question"},
+            )
 
-    data = AdaptiveQuizAnswerData(
-        session_id=payload.session_id,
-        topic=payload.topic,
-        question_limit=ADAPTIVE_QUESTION_LIMIT,
-        answered_count=len(records),
-        score=score,
-        difficulty_history=difficulty_history,
-        weak_concepts=weak_concepts,
-        next_action=next_action,
-        practice_reason=practice_reason,
-        question=next_question,
-        completion_reason=completion_reason,
-    )
-    return {"ok": True, "data": data, "meta": meta}
+        if session.pending_answer is not None and session.pending_answer.question_id == payload.question_id:
+            if session.pending_answer.answer_id != payload.answer_id and not payload.finish:
+                raise AppError(
+                    code=ErrorCode.VALIDATION_ERROR,
+                    message="An answer for this question is already pending.",
+                    status_code=status.HTTP_409_CONFLICT,
+                    retryable=False,
+                    details={"field": "answer_id"},
+                )
+            is_correct = session.pending_answer.is_correct
+            explanation = session.pending_answer.explanation
+        else:
+            current_record = make_adaptive_answer_record(
+                session.current_question,
+                payload.selected_index,
+            )
+            is_correct = current_record.selected_index == current_record.correct_index
+            explanation = session.current_question.explanation
+            session.answer_history.append(current_record)
+            session.score = sum(
+                record.selected_index == record.correct_index
+                for record in session.answer_history
+            )
+            session.weak_concepts = aggregate_weak_concepts(session.answer_history)
+            session.pending_answer = PendingAdaptiveAnswer(
+                answer_id=payload.answer_id,
+                question_id=payload.question_id,
+                selected_index=payload.selected_index,
+                is_correct=is_correct,
+                explanation=explanation,
+            )
+
+        records = session.answer_history
+        difficulty_history = [record.difficulty for record in records]
+
+        if len(records) >= ADAPTIVE_QUESTION_LIMIT:
+            next_action = AdaptiveNextAction.COMPLETE
+            completion_reason = AdaptiveCompletionReason.QUESTION_LIMIT
+        elif payload.finish:
+            next_action = AdaptiveNextAction.COMPLETE
+            completion_reason = AdaptiveCompletionReason(
+                payload.finish_reason or AdaptiveCompletionReason.USER_STOPPED.value
+            )
+        else:
+            next_action = (
+                AdaptiveNextAction.CONTINUE
+                if is_correct
+                else AdaptiveNextAction.PRACTICE
+            )
+            completion_reason = None
+
+        practice_reason = None
+        next_public_question = None
+        if next_action != AdaptiveNextAction.COMPLETE:
+            next_difficulty, is_practice = adaptive_next_level(
+                session.current_question.difficulty,
+                is_correct,
+                session.current_question.is_practice,
+            )
+            target_concept = session.weak_concepts[0] if is_practice and session.weak_concepts else ""
+            practice_reason = (
+                adaptive_practice_reason(target_concept, session.language)
+                if target_concept
+                else None
+            )
+            system, user = prompts.build_adaptive_answer_prompt(
+                content=session.content,
+                current_question=session.current_question.model_dump(mode="json"),
+                selected_index=session.pending_answer.selected_index,
+                answer_history=[record.model_dump(mode="json") for record in records],
+                next_difficulty=next_difficulty.value,
+                target_concept=target_concept,
+                is_practice=is_practice,
+                language=session.language,
+            )
+
+            def validate_output(output: AdaptiveQuizQuestionOutput) -> None:
+                validate_adaptive_question(
+                    output,
+                    session.content,
+                    next_difficulty,
+                    target_concept,
+                )
+
+            output, meta = await gemma.generate_json(
+                system=system,
+                user=user,
+                output_model=AdaptiveQuizQuestionOutput,
+                temperature=0.5,
+                max_output_tokens=1000,
+                language=session.language,
+                post_validate=validate_output,
+            )
+            next_question = build_adaptive_question(
+                session.session_id,
+                len(records) + 1,
+                output,
+                is_practice=is_practice,
+            )
+            session.current_question = next_question
+            session.pending_answer = None
+            next_public_question = to_public_adaptive_question(next_question)
+        else:
+            session.completed = True
+            session.pending_answer = None
+            meta = ResponseMeta(
+                model=settings.gemma_model,
+                language=session.language,
+                latency_ms=0,
+                attempts=0,
+            )
+
+        data = AdaptiveQuizAnswerData(
+            session_id=session.session_id,
+            topic=session.topic,
+            question_limit=ADAPTIVE_QUESTION_LIMIT,
+            answered_count=len(records),
+            score=session.score,
+            difficulty_history=difficulty_history,
+            weak_concepts=list(session.weak_concepts),
+            is_correct=is_correct,
+            explanation=explanation,
+            next_action=next_action,
+            practice_reason=practice_reason,
+            question=next_public_question,
+            completion_reason=completion_reason,
+        )
+        session.completed_answers[payload.answer_id] = (data, meta)
+        return {"ok": True, "data": data, "meta": meta}
 
 
 @app.post("/api/study-plan", response_model=SuccessEnvelope[PlanData])

@@ -311,6 +311,17 @@ class AdaptiveQuizStartOutput(AdaptiveQuizQuestionOutput):
         return reject_prompt_leak(value)
 
 
+class AdaptiveQuizPublicQuestion(BaseTrimmedModel):
+    id: str
+    number: int = Field(..., ge=1, le=10, strict=True)
+    question: str = Field(..., min_length=1, max_length=500)
+    options: List[str] = Field(..., min_length=4, max_length=4)
+    concept_tags: List[str] = Field(..., min_length=1, max_length=3)
+    source_anchor: str = Field(..., min_length=1, max_length=100)
+    difficulty: Difficulty
+    is_practice: bool
+
+
 class AdaptiveQuizQuestion(AdaptiveQuizQuestionOutput):
     id: str
     number: int = Field(..., ge=1, le=10, strict=True)
@@ -339,15 +350,19 @@ class AdaptiveAnswerRecord(BaseTrimmedModel):
 
 class AdaptiveQuizAnswerRequest(BaseTrimmedModel):
     session_id: str = Field(..., pattern=r"^aq_[0-9a-f]{32}$")
-    topic: str = Field(..., min_length=1, max_length=80)
-    content: str = Field(..., min_length=3, max_length=6000)
-    language: Language = Field(default=Language.EN)
-    initial_difficulty: Difficulty
-    current_question: AdaptiveQuizQuestion
+    question_id: str = Field(..., min_length=1, max_length=64)
+    answer_id: str
     selected_index: int = Field(..., ge=0, le=3, strict=True)
-    answer_history: List[AdaptiveAnswerRecord] = Field(default_factory=list, max_length=9)
     finish: bool = False
     finish_reason: Optional[str] = None
+
+    @field_validator("answer_id")
+    @classmethod
+    def validate_answer_id(cls, value: str) -> str:
+        try:
+            return str(uuid.UUID(value))
+        except (ValueError, AttributeError) as exc:
+            raise ValueError("answer_id must be a valid UUID") from exc
 
     @field_validator("finish_reason")
     @classmethod
@@ -356,43 +371,8 @@ class AdaptiveQuizAnswerRequest(BaseTrimmedModel):
             raise ValueError("finish_reason must be user_stopped or provider_error")
         return value
 
-    @field_validator("topic")
-    @classmethod
-    def reject_leaked_answer_topic(cls, value: str) -> str:
-        return reject_prompt_leak(value)
-
     @model_validator(mode="after")
-    def validate_session_sequence(self) -> "AdaptiveQuizAnswerRequest":
-        expected_question_number = len(self.answer_history) + 1
-        if self.current_question.number != expected_question_number:
-            raise ValueError("current_question number must follow answer_history")
-
-        for index, record in enumerate(self.answer_history, start=1):
-            if record.number != index:
-                raise ValueError("answer_history must be sequential from question 1")
-            if record.question_id != f"{self.session_id}-q{index}":
-                raise ValueError("answer_history contains an invalid question ID")
-
-        if self.current_question.id != f"{self.session_id}-q{expected_question_number}":
-            raise ValueError("current_question has an invalid question ID")
-
-        expected_difficulty = self.initial_difficulty
-        expected_practice = False
-        for record in self.answer_history:
-            if record.difficulty != expected_difficulty or record.is_practice != expected_practice:
-                raise ValueError("answer_history contains an unsupported difficulty transition")
-            expected_difficulty, expected_practice = adaptive_next_level(
-                record.difficulty,
-                record.selected_index == record.correct_index,
-                record.is_practice,
-            )
-
-        if (
-            self.current_question.difficulty != expected_difficulty
-            or self.current_question.is_practice != expected_practice
-        ):
-            raise ValueError("current_question contains an unsupported difficulty transition")
-
+    def validate_finish_flags(self) -> "AdaptiveQuizAnswerRequest":
         if self.finish_reason and not self.finish:
             raise ValueError("finish_reason can only be set when finish is true")
         return self
@@ -502,7 +482,7 @@ class AdaptiveQuizStartData(BaseTrimmedModel):
     weak_concepts: List[str] = Field(default_factory=list)
     next_action: AdaptiveNextAction = AdaptiveNextAction.CONTINUE
     practice_reason: Optional[str] = None
-    question: AdaptiveQuizQuestion
+    question: AdaptiveQuizPublicQuestion
 
 
 class AdaptiveQuizAnswerData(BaseTrimmedModel):
@@ -513,9 +493,11 @@ class AdaptiveQuizAnswerData(BaseTrimmedModel):
     score: int = Field(..., ge=0, le=10)
     difficulty_history: List[Difficulty]
     weak_concepts: List[str]
+    is_correct: bool
+    explanation: str
     next_action: AdaptiveNextAction
     practice_reason: Optional[str] = None
-    question: Optional[AdaptiveQuizQuestion] = None
+    question: Optional[AdaptiveQuizPublicQuestion] = None
     completion_reason: Optional[AdaptiveCompletionReason] = None
 
 

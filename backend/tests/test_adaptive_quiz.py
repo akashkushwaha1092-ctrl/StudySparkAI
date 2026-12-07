@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 import pytest
@@ -7,15 +8,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 from gemma_service import get_gemma_service
 from main import (
-    adaptive_session_id,
+    adaptive_session_store,
     aggregate_weak_concepts,
     app,
+    generate_adaptive_session_id,
     validate_adaptive_question,
 )
 from schemas import (
     AdaptiveAnswerRecord,
     AdaptiveQuizAnswerRequest,
-    AdaptiveQuizQuestion,
     AdaptiveQuizQuestionOutput,
     AdaptiveQuizStartOutput,
     AppError,
@@ -30,10 +31,12 @@ SOURCE = "Photosynthesis notes: Chlorophyll absorbs light and plants produce glu
 
 
 @pytest.fixture(autouse=True)
-def clear_dependency_overrides():
+def clean_state():
     app.dependency_overrides.clear()
+    adaptive_session_store.reset()
     yield
     app.dependency_overrides.clear()
+    adaptive_session_store.reset()
 
 
 def question_output(difficulty="medium", tags=None, anchor="Chlorophyll absorbs light"):
@@ -48,28 +51,16 @@ def question_output(difficulty="medium", tags=None, anchor="Chlorophyll absorbs 
     )
 
 
-def answer_question(difficulty="medium", is_practice=False, number=1, tags=None):
-    return AdaptiveQuizQuestion(
-        id=f"{SESSION_ID}-q{number}",
-        number=number,
-        question="What absorbs light in the notes?",
-        options=["Chlorophyll", "Keratin", "Melanin", "Haemoglobin"],
-        correct_index=0,
-        explanation="The notes say chlorophyll absorbs light.",
-        concept_tags=tags or ["chlorophyll", "light absorption"],
-        source_anchor="Chlorophyll absorbs light",
-        difficulty=difficulty,
-        is_practice=is_practice,
-    )
-
-
-def install_gemma_mock(output=None, error=None):
+def install_gemma_mock(outputs=None, error=None):
     service = MagicMock()
+    queue = list(outputs) if isinstance(outputs, list) else None
 
     async def generate_json(**kwargs):
         if error:
             raise error
-        result = output or question_output()
+        result = queue.pop(0) if queue is not None else (outputs or question_output())
+        if isinstance(result, Exception):
+            raise result
         validator = kwargs.get("post_validate")
         if validator:
             validator(result)
@@ -95,27 +86,23 @@ def start_payload(**overrides):
     return {**payload, **overrides}
 
 
-def answer_payload(**overrides):
+def answer_payload(session_id, question_id, selected_index=0, **overrides):
     payload = {
-        "session_id": SESSION_ID,
-        "topic": "Photosynthesis",
-        "content": SOURCE,
-        "language": "en",
-        "initial_difficulty": "medium",
-        "current_question": answer_question().model_dump(mode="json"),
-        "selected_index": 1,
-        "answer_history": [],
+        "session_id": session_id,
+        "question_id": question_id,
+        "answer_id": str(uuid.uuid4()),
+        "selected_index": selected_index,
         "finish": False,
     }
     return {**payload, **overrides}
 
 
-def test_adaptive_session_id_is_deterministic_for_nonce():
-    nonce = str(uuid.UUID("a1b2c3d4-e5f6-4789-8abc-0123456789ab"))
-    assert adaptive_session_id(nonce) == adaptive_session_id(nonce)
-    assert adaptive_session_id(nonce).startswith("aq_")
-    assert len(adaptive_session_id(nonce)) == 35
-    assert adaptive_session_id(nonce) != adaptive_session_id(str(uuid.uuid4()))
+def test_generated_session_id_is_unpredictable_and_formatted():
+    sid1 = generate_adaptive_session_id()
+    sid2 = generate_adaptive_session_id()
+    assert sid1 != sid2
+    assert sid1.startswith("aq_")
+    assert len(sid1) == 35
 
 
 def test_adaptive_question_output_rejects_bad_options_tags_and_prompt_leak():
@@ -165,42 +152,23 @@ def test_adaptive_question_requires_exact_source_anchor_and_difficulty():
         validate_adaptive_question(output, SOURCE, Difficulty.HARD)
 
 
-def test_answer_request_rejects_unsupported_difficulty_transition():
-    q2 = answer_question(difficulty="medium", is_practice=False, number=2)
-    history = [
-        {
-            "question_id": f"{SESSION_ID}-q1",
-            "number": 1,
-            "difficulty": "medium",
-            "concept_tags": ["chlorophyll"],
-            "selected_index": 0,
-            "correct_index": 0,
-            "is_practice": False,
-        }
-    ]
-    with pytest.raises(ValidationError, match="unsupported difficulty transition"):
-        AdaptiveQuizAnswerRequest(**answer_payload(
-            current_question=q2.model_dump(mode="json"),
-            answer_history=history,
+def test_answer_request_rejects_invalid_answer_id_or_finish_reason():
+    with pytest.raises(ValidationError):
+        AdaptiveQuizAnswerRequest(
+            session_id=SESSION_ID,
+            question_id=f"{SESSION_ID}-q1",
+            answer_id="not-a-uuid",
             selected_index=0,
-        ))
-
-
-def test_answer_request_rejects_non_sequential_or_mismatched_history():
-    bad_history = [{
-        "question_id": f"{SESSION_ID}-q1",
-        "number": 2,
-        "difficulty": "medium",
-        "concept_tags": ["chlorophyll"],
-        "selected_index": 0,
-        "correct_index": 0,
-        "is_practice": False,
-    }]
-    with pytest.raises(ValidationError, match="sequential"):
-        AdaptiveQuizAnswerRequest(**answer_payload(
-            current_question=answer_question(difficulty="hard", number=2).model_dump(mode="json"),
-            answer_history=bad_history,
-        ))
+        )
+    with pytest.raises(ValidationError):
+        AdaptiveQuizAnswerRequest(
+            session_id=SESSION_ID,
+            question_id=f"{SESSION_ID}-q1",
+            answer_id=str(uuid.uuid4()),
+            selected_index=0,
+            finish=False,
+            finish_reason="user_stopped",
+        )
 
 
 def test_weak_concepts_rank_missed_concepts_and_break_ties_by_recency():
@@ -220,8 +188,8 @@ def test_weak_concepts_rank_missed_concepts_and_break_ties_by_recency():
 
 
 @pytest.mark.asyncio
-async def test_adaptive_start_returns_nonce_id_and_backend_question_id():
-    install_gemma_mock(
+async def test_adaptive_start_hides_correct_index_and_explanation_and_is_idempotent():
+    service = install_gemma_mock(
         AdaptiveQuizStartOutput(
             **question_output().model_dump(),
             topic="Photosynthesis",
@@ -229,16 +197,19 @@ async def test_adaptive_start_returns_nonce_id_and_backend_question_id():
     )
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/adaptive-quiz/start", json=start_payload())
+        res1 = await client.post("/api/adaptive-quiz/start", json=start_payload())
+        res2 = await client.post("/api/adaptive-quiz/start", json=start_payload())
 
-    body = response.json()
-    assert response.status_code == 200
-    assert body["ok"] is True
-    assert body["data"]["session_id"] == adaptive_session_id(start_payload()["session_nonce"])
-    assert body["data"]["question"]["id"] == f'{body["data"]["session_id"]}-q1'
-    assert body["data"]["question"]["number"] == 1
-    assert body["data"]["question"]["options"][body["data"]["question"]["correct_index"]] == "Chlorophyll"
-    assert body["meta"]["attempts"] == 1
+    assert res1.status_code == 200
+    assert res2.status_code == 200
+    body1 = res1.json()
+    assert body1["ok"] is True
+    assert body1["data"] == res2.json()["data"]
+    assert service.generate_json.await_count == 1
+    q = body1["data"]["question"]
+    assert "correct_index" not in q
+    assert "explanation" not in q
+    assert q["id"] == f'{body1["data"]["session_id"]}-q1'
 
 
 @pytest.mark.asyncio
@@ -256,150 +227,181 @@ async def test_adaptive_start_rejects_invalid_nonce_before_model_call():
 
 
 @pytest.mark.asyncio
-async def test_adaptive_incorrect_answer_lowers_level_and_targets_weak_concept():
-    service = install_gemma_mock(
-        question_output(difficulty="easy", tags=["chlorophyll"])
-    )
-    payload = answer_payload()
+async def test_server_ignores_tampered_client_fields_and_computes_score():
+    install_gemma_mock([
+        AdaptiveQuizStartOutput(**question_output(difficulty="medium").model_dump(), topic="Photosynthesis"),
+        question_output(difficulty="easy", tags=["chlorophyll"]),
+    ])
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/adaptive-quiz/answer", json=payload)
+        start_res = await client.post("/api/adaptive-quiz/start", json=start_payload())
+        start_data = start_res.json()["data"]
+        sid = start_data["session_id"]
+        q1 = start_data["question"]
+        correct_idx = q1["options"].index("Chlorophyll")
+        wrong_idx = (correct_idx + 1) % 4
 
-    data = response.json()["data"]
-    assert response.status_code == 200
-    assert data["next_action"] == "practice"
+        # Client sends forged score/correct_index/answer_history alongside a wrong answer
+        ans_res = await client.post(
+            "/api/adaptive-quiz/answer",
+            json={
+                **answer_payload(sid, q1["id"], selected_index=wrong_idx),
+                "score": 99,
+                "correct_index": wrong_idx,
+                "answer_history": [{"number": 1, "selected_index": 0, "correct_index": 0}],
+            },
+        )
+    assert ans_res.status_code == 200
+    data = ans_res.json()["data"]
+    assert data["is_correct"] is False
     assert data["score"] == 0
-    assert data["weak_concepts"][0] == "chlorophyll"
-    assert data["question"]["difficulty"] == "easy"
-    assert data["question"]["is_practice"] is True
-    assert "chlorophyll" in data["question"]["concept_tags"]
-    assert service.generate_json.await_args.kwargs["output_model"] is AdaptiveQuizQuestionOutput
+    assert data["explanation"] == "The notes say chlorophyll absorbs light."
+    assert data["next_action"] == "practice"
+    assert "correct_index" not in data["question"]
+    assert "explanation" not in data["question"]
 
 
 @pytest.mark.asyncio
-async def test_adaptive_correct_answer_increases_level_and_updates_score():
-    install_gemma_mock(question_output(difficulty="medium"))
-    payload = answer_payload(
-        current_question=answer_question(difficulty="easy").model_dump(mode="json"),
-        initial_difficulty="easy",
-        selected_index=0,
-    )
+async def test_forged_expired_and_stale_question_ids_rejected():
+    install_gemma_mock([
+        AdaptiveQuizStartOutput(**question_output(difficulty="medium").model_dump(), topic="Photosynthesis"),
+        question_output(difficulty="easy", tags=["chlorophyll"]),
+    ])
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/adaptive-quiz/answer", json=payload)
-    data = response.json()["data"]
-    assert response.status_code == 200
-    assert data["score"] == 1
-    assert data["difficulty_history"] == ["easy"]
-    assert data["next_action"] == "continue"
-    assert data["question"]["difficulty"] == "medium"
-    assert data["question"]["is_practice"] is False
+        # Unknown/forged session ID
+        res_unknown = await client.post(
+            "/api/adaptive-quiz/answer",
+            json=answer_payload(SESSION_ID, f"{SESSION_ID}-q1", selected_index=0),
+        )
+        assert res_unknown.status_code == 404
+        assert res_unknown.json()["error"]["code"] == "VALIDATION_ERROR"
+
+        # Start real session
+        start_res = await client.post("/api/adaptive-quiz/start", json=start_payload())
+        sid = start_res.json()["data"]["session_id"]
+        q1 = start_res.json()["data"]["question"]
+
+        # Stale/wrong question_id
+        res_stale_q = await client.post(
+            "/api/adaptive-quiz/answer",
+            json=answer_payload(sid, f"{sid}-q2", selected_index=0),
+        )
+        assert res_stale_q.status_code == 422
+
+        # Expire session manually
+        sess = await adaptive_session_store.get(sid)
+        sess.last_accessed -= 1805
+        res_expired = await client.post(
+            "/api/adaptive-quiz/answer",
+            json=answer_payload(sid, q1["id"], selected_index=0),
+        )
+        assert res_expired.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_correct_practice_answer_holds_difficulty_and_resumes_normal_questions():
-    install_gemma_mock(question_output(difficulty="easy"))
-    history = [{
-        "question_id": f"{SESSION_ID}-q1",
-        "number": 1,
-        "difficulty": "medium",
-        "concept_tags": ["chlorophyll"],
-        "selected_index": 1,
-        "correct_index": 0,
-        "is_practice": False,
-    }]
-    payload = answer_payload(
-        initial_difficulty="medium",
-        answer_history=history,
-        current_question=answer_question(
-            difficulty="easy", is_practice=True, number=2, tags=["chlorophyll"]
-        ).model_dump(mode="json"),
-        selected_index=0,
-    )
+async def test_duplicate_and_concurrent_submissions_do_not_double_count():
+    service = install_gemma_mock([
+        AdaptiveQuizStartOutput(**question_output(difficulty="easy").model_dump(), topic="Photosynthesis"),
+        question_output(difficulty="medium"),
+    ])
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/adaptive-quiz/answer", json=payload)
-    data = response.json()["data"]
-    assert response.status_code == 200
-    assert data["score"] == 1
-    assert data["next_action"] == "continue"
-    assert data["question"]["difficulty"] == "easy"
-    assert data["question"]["is_practice"] is False
+        start_res = await client.post("/api/adaptive-quiz/start", json=start_payload(difficulty="easy"))
+        sid = start_res.json()["data"]["session_id"]
+        q1 = start_res.json()["data"]["question"]
+        correct_idx = q1["options"].index("Chlorophyll")
+        payload = answer_payload(sid, q1["id"], selected_index=correct_idx)
+
+        r1, r2 = await asyncio.gather(
+            client.post("/api/adaptive-quiz/answer", json=payload),
+            client.post("/api/adaptive-quiz/answer", json=payload),
+        )
+
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r1.json()["data"] == r2.json()["data"]
+    assert r1.json()["data"]["score"] == 1
+    assert r1.json()["data"]["answered_count"] == 1
+    assert service.generate_json.await_count == 2  # 1 start + 1 answer
 
 
 @pytest.mark.asyncio
-async def test_finish_computes_summary_without_provider_call():
-    service = install_gemma_mock()
-    payload = answer_payload(finish=True, finish_reason="provider_error")
+async def test_provider_failure_preserves_pending_answer_for_retry_or_finish():
+    service = install_gemma_mock([
+        AdaptiveQuizStartOutput(**question_output(difficulty="medium").model_dump(), topic="Photosynthesis"),
+        AppError(code=ErrorCode.MODEL_TIMEOUT, message="Model call exceeded the timeout limit."),
+    ])
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/adaptive-quiz/answer", json=payload)
-    data = response.json()["data"]
-    assert response.status_code == 200
+        start_res = await client.post("/api/adaptive-quiz/start", json=start_payload())
+        sid = start_res.json()["data"]["session_id"]
+        q1 = start_res.json()["data"]["question"]
+        correct_idx = q1["options"].index("Chlorophyll")
+        ans_id = str(uuid.uuid4())
+
+        # First attempt fails on next-question generation
+        fail_res = await client.post(
+            "/api/adaptive-quiz/answer",
+            json=answer_payload(sid, q1["id"], selected_index=correct_idx, answer_id=ans_id),
+        )
+        assert fail_res.status_code == 504
+        assert fail_res.json()["error"]["code"] == "MODEL_TIMEOUT"
+
+        # Finish with provider_error using the same answer_id does not double-count
+        finish_res = await client.post(
+            "/api/adaptive-quiz/answer",
+            json=answer_payload(
+                sid,
+                q1["id"],
+                selected_index=correct_idx,
+                answer_id=ans_id,
+                finish=True,
+                finish_reason="provider_error",
+            ),
+        )
+    assert finish_res.status_code == 200
+    data = finish_res.json()["data"]
     assert data["next_action"] == "complete"
     assert data["completion_reason"] == "provider_error"
+    assert data["answered_count"] == 1
+    assert data["score"] == 1
     assert data["question"] is None
-    assert data["score"] == 0
-    assert response.json()["meta"]["attempts"] == 0
-    service.generate_json.assert_not_awaited()
+    assert service.generate_json.await_count == 2
 
 
 @pytest.mark.asyncio
 async def test_tenth_answer_completes_without_provider_call():
-    service = install_gemma_mock()
-    states = [
-        ("easy", False, 1),
-        ("easy", True, 0),
-        ("easy", False, 0),
-        ("medium", False, 0),
-        ("hard", False, 0),
-        ("hard", False, 0),
-        ("hard", False, 0),
-        ("hard", False, 0),
-        ("hard", False, 0),
+    outputs = [
+        AdaptiveQuizStartOutput(**question_output(difficulty="easy").model_dump(), topic="Photosynthesis"),
+        question_output(difficulty="medium"),
+        *[question_output(difficulty="hard") for _ in range(8)],
     ]
-    history = [
-        {
-            "question_id": f"{SESSION_ID}-q{number}",
-            "number": number,
-            "difficulty": difficulty,
-            "concept_tags": ["photosynthesis"],
-            "selected_index": 1 if selected_wrong else 0,
-            "correct_index": 0,
-            "is_practice": is_practice,
-        }
-        for number, (difficulty, is_practice, selected_wrong) in enumerate(states, start=1)
-    ]
-    payload = answer_payload(
-        initial_difficulty="easy",
-        answer_history=history,
-        current_question=answer_question(
-            difficulty="hard", is_practice=False, number=10
-        ).model_dump(mode="json"),
-        selected_index=0,
-    )
+    service = install_gemma_mock(outputs)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/adaptive-quiz/answer", json=payload)
-    assert response.status_code == 200
-    assert response.json()["data"]["completion_reason"] == "question_limit"
-    assert response.json()["data"]["answered_count"] == 10
-    service.generate_json.assert_not_awaited()
+        start_res = await client.post("/api/adaptive-quiz/start", json=start_payload(difficulty="easy"))
+        sid = start_res.json()["data"]["session_id"]
+        q = start_res.json()["data"]["question"]
 
+        for step in range(1, 11):
+            correct_idx = q["options"].index("Chlorophyll")
+            res = await client.post(
+                "/api/adaptive-quiz/answer",
+                json=answer_payload(sid, q["id"], selected_index=correct_idx),
+            )
+            assert res.status_code == 200
+            data = res.json()["data"]
+            if step < 10:
+                q = data["question"]
+            else:
+                assert data["next_action"] == "complete"
+                assert data["completion_reason"] == "question_limit"
+                assert data["answered_count"] == 10
+                assert data["score"] == 10
+                assert data["question"] is None
 
-@pytest.mark.asyncio
-async def test_provider_error_uses_standard_error_envelope():
-    install_gemma_mock(error=AppError(
-        code=ErrorCode.MODEL_TIMEOUT,
-        message="Model call exceeded the timeout limit.",
-    ))
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/adaptive-quiz/answer", json=answer_payload())
-    assert response.status_code == 504
-    assert response.json()["ok"] is False
-    assert response.json()["error"]["code"] == "MODEL_TIMEOUT"
-    assert response.headers.get("x-request-id")
+    assert service.generate_json.await_count == 10  # 1 start + 9 next questions, no call on 10th
 
 
 @pytest.mark.asyncio
