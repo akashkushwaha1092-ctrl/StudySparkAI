@@ -233,20 +233,21 @@ Allowed origins from `ALLOWED_ORIGINS`; allowed methods `GET, POST, OPTIONS`; al
 
 ## 10. Adaptive quiz
 
-Adaptive Quiz is an opt-in sequential flow; the existing `POST /api/quiz` contract and five-question experience do not change. Each call is stateless: the client sends the source material and a validated, text-free answer history with each answer request. Source material and complete question/answer text are never written to server storage or browser history.
+Adaptive Quiz is an opt-in sequential flow; the existing `POST /api/quiz` contract and five-question experience do not change. Sessions are **server-authoritative** and stored in a bounded, temporary in-memory store with a 30-minute inactivity TTL and per-session locking. Because sessions live in process memory, they require a single backend worker/process and are lost on server restart. Source material and complete question/answer text are never written to disk, logs, or browser history.
 
 ### Limits and session rules
 
 - Source material is a topic or notes, 3–6000 trimmed characters; language is `en` or `hi`; difficulty is `easy`, `medium`, or `hard` (default `medium`).
 - A session has at most 10 questions. The first question uses the requested difficulty.
-- Session identity is deterministic for retries: the client sends a UUID `session_nonce`; the server returns `aq_` plus the hex UUIDv5 of `studyspark-ai:adaptive-quiz:{session_nonce}` in the `NAMESPACE_URL` namespace. A new session uses a new nonce.
-- Every question has four distinct, non-empty options, one answer index, an explanation, 1–3 concept tags, and a source anchor (≤100 characters) that must occur in the submitted source material, case-insensitively. The backend assigns question numbers and IDs (`{session_id}-q{number}`), and shuffles options while remapping the correct index.
-- Difficulty changes are deterministic: after a correct non-practice answer, go up one level (cap at hard); after any incorrect answer, go down one level (floor at easy) and generate a practice question for the most frequent weak concept (most recent concept wins a tie); after a correct practice answer, hold difficulty and continue with a non-practice question.
-- `answer_history` is ordered, starts at question 1, and contains only question ID/number, difficulty, concept tags, selected/correct indices, and `is_practice`. The server validates its sequence and difficulty transitions and recomputes score and weak concepts; clients do not submit score or a desired next difficulty.
+- Session identity is generated server-side as `aq_` plus 32 random hex characters (`secrets.token_hex(16)`). Start-request retries with the same UUID `session_nonce` return the existing active session idempotently without re-invoking the model.
+- Every active question returned to the client is a **public question** containing `id`, `number`, `question`, four distinct non-empty `options`, 1–3 `concept_tags`, `source_anchor` (≤100 characters), `difficulty`, and `is_practice`. It **never** exposes `correct_index` or `explanation` before submission.
+- Difficulty changes are deterministic on the server: after a correct non-practice answer, go up one level (cap at hard); after any incorrect answer, go down one level (floor at easy) and generate a practice question for the most frequent weak concept (most recent concept wins a tie); after a correct practice answer, hold difficulty and continue with a non-practice question.
+- Answer submissions require `session_id`, `question_id`, a client-generated UUID `answer_id` (idempotency key), `selected_index`, and optional `finish` / `finish_reason`. The server computes `is_correct`, `score`, `weak_concepts`, and difficulty transitions exclusively from server-stored state, and returns `is_correct` and `explanation` for the submitted question.
+- Duplicate or concurrent submissions with the same `answer_id` are handled idempotently without double-counting. Stale `question_id` values or expired/unknown `session_id` values are rejected.
 - Complete automatically after answer 10. The answer endpoint also accepts `finish: true` to record the submitted answer and finish without another model call.
 - For a finish or question-limit response that makes no model call, `meta.attempts` and `meta.latency_ms` are both `0`; generated responses use the existing 1–2 attempt range.
-- If generation fails, return the normal error envelope without losing the current answer. The UI can retry or explicitly finish the session; it must not fabricate a generated question or silently turn provider errors into success.
-- Persist only a completed session summary: session ID, score, answered count, difficulty history, weak concepts, and completion reason. Never persist source material, topic text, question text/options, explanations, or selected/correct answer text.
+- If next-question generation fails, the server preserves the pending answer and returns the normal error envelope. The UI reuses the same `answer_id` to retry or explicitly finish (`finish: true`, `finish_reason: "provider_error"`) without losing or double-counting the answer.
+- Persist only a completed session summary in `localStorage`: session ID, score, answered count, difficulty history, weak concepts, and completion reason. Never persist source material, topic text, question text/options, explanations, or selected/correct answer text.
 
 ### `POST /api/adaptive-quiz/start`
 
@@ -277,8 +278,6 @@ Adaptive Quiz is an opt-in sequential flow; the existing `POST /api/quiz` contra
     "number": 1,
     "question": "Which pigment absorbs light in the notes?",
     "options": ["Chlorophyll", "Keratin", "Melanin", "Haemoglobin"],
-    "correct_index": 0,
-    "explanation": "The notes identify chlorophyll as the pigment that absorbs light.",
     "concept_tags": ["chlorophyll", "light absorption"],
     "source_anchor": "Chlorophyll absorbs light",
     "difficulty": "medium",
@@ -287,7 +286,7 @@ Adaptive Quiz is an opt-in sequential flow; the existing `POST /api/quiz` contra
 }
 ```
 
-The model-facing output is `topic` plus question text, four options, `correct_index`, explanation, concept tags, source anchor, and the requested difficulty. It never supplies IDs, question numbers, session state, score, or action.
+The model-facing output is `topic` plus question text, four options, `correct_index`, explanation, concept tags, source anchor, and the requested difficulty. The backend stores `correct_index` and `explanation` server-side and omits them from the public response.
 
 ### `POST /api/adaptive-quiz/answer`
 
@@ -295,29 +294,14 @@ The model-facing output is `topic` plus question text, four options, `correct_in
 ```json
 {
   "session_id": "aq_0123456789abcdef0123456789abcdef",
-  "topic": "Photosynthesis",
-  "content": "Photosynthesis notes or topic",
-  "language": "en",
-  "initial_difficulty": "medium",
-  "current_question": {
-    "id": "aq_0123456789abcdef0123456789abcdef-q1",
-    "number": 1,
-    "question": "Which pigment absorbs light in the notes?",
-    "options": ["Chlorophyll", "Keratin", "Melanin", "Haemoglobin"],
-    "correct_index": 0,
-    "explanation": "The notes identify chlorophyll as the pigment that absorbs light.",
-    "concept_tags": ["chlorophyll", "light absorption"],
-    "source_anchor": "Chlorophyll absorbs light",
-    "difficulty": "medium",
-    "is_practice": false
-  },
+  "question_id": "aq_0123456789abcdef0123456789abcdef-q1",
+  "answer_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
   "selected_index": 1,
-  "answer_history": [],
   "finish": false
 }
 ```
 
-Each answer-history item has `{ "question_id", "number", "difficulty", "concept_tags", "selected_index", "correct_index", "is_practice" }`. It has no question or option text. `initial_difficulty` is the difficulty selected at start and is used to validate the history's transition sequence. `finish_reason` is optional and, when `finish` is true, may be `user_stopped` or `provider_error`.
+`answer_id` is a client-generated UUID idempotency key. `finish_reason` is optional and, when `finish` is true, may be `user_stopped` or `provider_error`.
 
 **`data`**
 ```json
@@ -329,6 +313,8 @@ Each answer-history item has `{ "question_id", "number", "difficulty", "concept_
   "score": 0,
   "difficulty_history": ["medium"],
   "weak_concepts": ["chlorophyll", "light absorption"],
+  "is_correct": false,
+  "explanation": "The notes identify chlorophyll as the pigment that absorbs light.",
   "next_action": "practice",
   "practice_reason": "Let's practice chlorophyll before moving on.",
   "question": {
@@ -336,8 +322,6 @@ Each answer-history item has `{ "question_id", "number", "difficulty", "concept_
     "number": 2,
     "question": "Which pigment is named in the notes as absorbing light?",
     "options": ["Chlorophyll", "Keratin", "Melanin", "Haemoglobin"],
-    "correct_index": 0,
-    "explanation": "The notes say chlorophyll absorbs light.",
     "concept_tags": ["chlorophyll"],
     "source_anchor": "Chlorophyll absorbs light",
     "difficulty": "easy",
