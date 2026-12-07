@@ -99,8 +99,6 @@ export const mockAdaptiveStartData = {
     number: 1,
     question: 'Which pigment absorbs sunlight during photosynthesis?',
     options: ['Chlorophyll', 'Haemoglobin', 'Melanin', 'Keratin'],
-    correct_index: 0,
-    explanation: 'Chlorophyll captures light energy in plant cells.',
     concept_tags: ['light absorption'],
     source_anchor: 'Photosynthesis',
     difficulty: 'medium',
@@ -131,47 +129,69 @@ const MOCK_ADAPTIVE_FOLLOW_UP = [
   },
 ];
 
+const mockAdaptiveSessions = new Map();
+
 export function createMockAdaptiveAnswer(payload) {
-  const { current_question: currentQuestion, answer_history: history = [] } = payload;
-  const records = [
-    ...history,
-    {
-      question_id: currentQuestion.id,
-      number: currentQuestion.number,
-      difficulty: currentQuestion.difficulty,
-      concept_tags: currentQuestion.concept_tags,
-      selected_index: payload.selected_index,
-      correct_index: currentQuestion.correct_index,
-      is_practice: currentQuestion.is_practice,
-    },
-  ];
+  const sessionId = payload.session_id;
+  let state = mockAdaptiveSessions.get(sessionId);
+  if (!state || payload.question_id === `${sessionId}-q1`) {
+    state = {
+      records: [],
+      currentDifficulty: 'medium',
+      isPractice: false,
+      explanation: 'Chlorophyll captures light energy in plant cells.',
+    };
+    mockAdaptiveSessions.set(sessionId, state);
+  }
+
+  const questionNumber = state.records.length + 1;
+  const isCorrect = payload.selected_index === 0;
+  const explanation = state.explanation;
+  const record = {
+    question_id: payload.question_id,
+    number: questionNumber,
+    difficulty: state.currentDifficulty,
+    concept_tags: ['light absorption'],
+    selected_index: payload.selected_index,
+    correct_index: 0,
+    is_practice: state.isPractice,
+  };
+  const records = [...state.records, record];
   const answeredCount = records.length;
-  const score = records.filter((record) => record.selected_index === record.correct_index).length;
+  const score = records.filter((r) => r.selected_index === r.correct_index).length;
   const isComplete = answeredCount >= 10 || payload.finish;
   const completionReason = answeredCount >= 10
     ? 'question_limit'
     : payload.finish_reason || 'user_stopped';
   const weakConcepts = [...new Set(
     records
-      .filter((record) => record.selected_index !== record.correct_index)
-      .flatMap((record) => record.concept_tags)
+      .filter((r) => r.selected_index !== r.correct_index)
+      .flatMap((r) => r.concept_tags)
   )].slice(0, 5);
-  const isCorrect = payload.selected_index === currentQuestion.correct_index;
-  const nextDifficulty = isCorrect && currentQuestion.is_practice
-    ? currentQuestion.difficulty
+
+  const nextDifficulty = isCorrect && state.isPractice
+    ? state.currentDifficulty
     : isCorrect
-      ? ({ easy: 'medium', medium: 'hard', hard: 'hard' })[currentQuestion.difficulty]
-      : ({ easy: 'easy', medium: 'easy', hard: 'medium' })[currentQuestion.difficulty];
+      ? ({ easy: 'medium', medium: 'hard', hard: 'hard' })[state.currentDifficulty]
+      : ({ easy: 'easy', medium: 'easy', hard: 'medium' })[state.currentDifficulty];
   const nextNumber = answeredCount + 1;
   const followUp = MOCK_ADAPTIVE_FOLLOW_UP[(nextNumber - 2) % MOCK_ADAPTIVE_FOLLOW_UP.length];
+
+  state.records = records;
+  state.currentDifficulty = nextDifficulty;
+  state.isPractice = !isCorrect;
+  state.explanation = followUp.explanation;
+
   const data = {
-    session_id: payload.session_id,
-    topic: payload.topic,
+    session_id: sessionId,
+    topic: mockAdaptiveStartData.topic,
     question_limit: 10,
     answered_count: answeredCount,
     score,
-    difficulty_history: records.map((record) => record.difficulty),
+    difficulty_history: records.map((r) => r.difficulty),
     weak_concepts: weakConcepts,
+    is_correct: isCorrect,
+    explanation,
     next_action: isComplete
       ? 'complete'
       : isCorrect ? 'continue' : 'practice',
@@ -180,12 +200,12 @@ export function createMockAdaptiveAnswer(payload) {
       : `Review ${weakConcepts[0] || 'this concept'}.`,
     completion_reason: isComplete ? completionReason : null,
     question: isComplete ? null : {
-      ...mockAdaptiveStartData.question,
-      id: `${payload.session_id}-q${nextNumber}`,
+      id: `${sessionId}-q${nextNumber}`,
       number: nextNumber,
-      ...followUp,
-      concept_tags: currentQuestion.concept_tags,
-      source_anchor: (payload.content || 'Study material').slice(0, 100),
+      question: followUp.question,
+      options: followUp.options,
+      concept_tags: ['light absorption'],
+      source_anchor: 'Photosynthesis',
       difficulty: nextDifficulty,
       is_practice: !isCorrect,
     },

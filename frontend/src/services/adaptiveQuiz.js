@@ -16,10 +16,8 @@ export function isValidAdaptiveQuestion(question, sessionId, expectedNumber) {
     question.options.length === 4 &&
     question.options.every(isNonEmptyString) &&
     new Set(question.options.map((option) => option.toLocaleLowerCase())).size === 4 &&
-    Number.isInteger(question.correct_index) &&
-    question.correct_index >= 0 &&
-    question.correct_index < 4 &&
-    isNonEmptyString(question.explanation) &&
+    !('correct_index' in question) &&
+    !('explanation' in question) &&
     Array.isArray(question.concept_tags) &&
     question.concept_tags.length >= 1 &&
     question.concept_tags.length <= 3 &&
@@ -69,6 +67,8 @@ export function isValidAdaptiveAnswerData(data) {
     !data.difficulty_history.every((level) => DIFFICULTIES.includes(level)) ||
     !Array.isArray(data.weak_concepts) ||
     !data.weak_concepts.every(isNonEmptyString) ||
+    typeof data.is_correct !== 'boolean' ||
+    !isNonEmptyString(data.explanation) ||
     !['continue', 'practice', 'complete'].includes(data.next_action)
   ) {
     return false;

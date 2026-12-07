@@ -35,8 +35,6 @@ function question(number = 1) {
     number,
     question: 'Which pigment absorbs light?',
     options: ['Chlorophyll', 'Melanin', 'Keratin', 'Haemoglobin'],
-    correct_index: 0,
-    explanation: 'Chlorophyll captures light.',
     concept_tags: ['light absorption'],
     source_anchor: 'Plants absorb sunlight',
     difficulty: 'medium',
@@ -68,6 +66,18 @@ test('validates adaptive start and continuing answer responses', () => {
     next_action: 'continue',
     question: { ...question(), options: ['duplicate', 'duplicate', 'C', 'D'] },
   }), false);
+  assert.equal(isValidAdaptiveStartData({
+    session_id: sessionId,
+    topic: 'Photosynthesis',
+    question_limit: 10,
+    answered_count: 0,
+    score: 0,
+    difficulty_history: [],
+    weak_concepts: [],
+    next_action: 'continue',
+    practice_reason: null,
+    question: { ...question(), correct_index: 0, explanation: 'Leaked' },
+  }), false);
 
   assert.equal(isValidAdaptiveAnswerData({
     session_id: sessionId,
@@ -77,6 +87,8 @@ test('validates adaptive start and continuing answer responses', () => {
     score: 1,
     difficulty_history: ['medium'],
     weak_concepts: [],
+    is_correct: true,
+    explanation: 'Chlorophyll captures light.',
     next_action: 'continue',
     practice_reason: null,
     completion_reason: null,
@@ -93,6 +105,8 @@ test('requires a completion reason and no next question when complete', () => {
     score: 1,
     difficulty_history: ['medium'],
     weak_concepts: [],
+    is_correct: true,
+    explanation: 'Chlorophyll captures light.',
     next_action: 'complete',
     practice_reason: null,
     completion_reason: 'user_stopped',
@@ -115,6 +129,8 @@ test('requires a targeted-practice reason when the next action is practice', () 
     score: 0,
     difficulty_history: ['medium'],
     weak_concepts: ['light absorption'],
+    is_correct: false,
+    explanation: 'Chlorophyll captures light.',
     next_action: 'practice',
     practice_reason: 'Review light absorption.',
     completion_reason: null,
@@ -131,20 +147,20 @@ test('mock answers produce valid targeted practice and no-provider completion da
   const sessionId = mockAdaptiveStartData.session_id;
   const basePayload = {
     session_id: sessionId,
-    topic: mockAdaptiveStartData.topic,
-    content: 'Photosynthesis uses sunlight, water and carbon dioxide.',
-    language: 'en',
-    initial_difficulty: 'medium',
-    current_question: mockAdaptiveStartData.question,
+    question_id: mockAdaptiveStartData.question.id,
+    answer_id: '11111111-1111-4111-8111-111111111111',
     selected_index: 1,
-    answer_history: [],
   };
   const practice = createMockAdaptiveAnswer(basePayload);
   assert.equal(practice.data.next_action, 'practice');
+  assert.equal(practice.data.is_correct, false);
   assert.equal(isValidAdaptiveAnswerData(practice.data), true);
 
   const completion = createMockAdaptiveAnswer({
     ...basePayload,
+    question_id: practice.data.question.id,
+    answer_id: '22222222-2222-4222-8222-222222222222',
+    selected_index: 0,
     finish: true,
     finish_reason: 'provider_error',
   });

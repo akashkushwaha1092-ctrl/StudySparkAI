@@ -75,9 +75,9 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
   const [status, setStatus] = useState('idle');
   const [errorMessage, setErrorMessage] = useState('');
   const [sessionId, setSessionId] = useState('');
-  const [topic, setTopic] = useState('');
   const [question, setQuestion] = useState(null);
-  const [answerHistory, setAnswerHistory] = useState([]);
+  const [pendingAnswerId, setPendingAnswerId] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [practiceReason, setPracticeReason] = useState('');
@@ -105,9 +105,9 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
     setStatus('idle');
     setErrorMessage('');
     setSessionId('');
-    setTopic('');
     setQuestion(null);
-    setAnswerHistory([]);
+    setPendingAnswerId('');
+    setSessionExpired(false);
     setSelectedIndex(null);
     setFeedback(null);
     setPracticeReason('');
@@ -138,9 +138,9 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
         session_nonce: sessionNonce,
       });
       setSessionId(response.data.session_id);
-      setTopic(response.data.topic);
       setQuestion(response.data.question);
-      setAnswerHistory([]);
+      setPendingAnswerId('');
+      setSessionExpired(false);
       setSelectedIndex(null);
       setLiveScore(0);
       setAnsweredCount(0);
@@ -189,32 +189,30 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
       !['active', 'answer-error'].includes(status)
     ) return;
 
+    const answerId = pendingAnswerId || window.crypto?.randomUUID?.();
+    if (!answerId) {
+      setErrorMessage(t('secureSessionUnavailable'));
+      setStatus('answer-error');
+      return;
+    }
+    if (!pendingAnswerId) {
+      setPendingAnswerId(answerId);
+    }
+
     requestInFlight.current = true;
     setStatus('submitting');
     setErrorMessage('');
+    setSessionExpired(false);
     try {
       const response = await answerAdaptiveQuiz({
         session_id: sessionId,
-        topic,
-        content: content.trim(),
-        language,
-        initial_difficulty: difficulty,
-        current_question: question,
+        question_id: question.id,
+        answer_id: answerId,
         selected_index: selectedIndex,
-        answer_history: answerHistory,
         finish,
         ...(finishReason ? { finish_reason: finishReason } : {}),
       });
-      const record = {
-        question_id: question.id,
-        number: question.number,
-        difficulty: question.difficulty,
-        concept_tags: question.concept_tags,
-        selected_index: selectedIndex,
-        correct_index: question.correct_index,
-        is_practice: question.is_practice,
-      };
-      setAnswerHistory((previous) => [...previous, record]);
+      setPendingAnswerId('');
       setLiveScore(response.data.score);
       setAnsweredCount(response.data.answered_count);
       setWeakConcepts(response.data.weak_concepts);
@@ -224,15 +222,19 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
       }
 
       setFeedback({
-        correct: selectedIndex === question.correct_index,
-        explanation: question.explanation,
+        correct: response.data.is_correct,
+        explanation: response.data.explanation,
       });
       setPracticeReason(response.data.practice_reason || '');
       setQuestion(response.data.question);
       setSelectedIndex(null);
       setStatus('active');
     } catch (error) {
-      setErrorMessage(formatError(error) || t('errorGeneric'));
+      const isExpired = error?.details?.reason === 'session_expired';
+      setSessionExpired(isExpired);
+      setErrorMessage(
+        isExpired ? t('adaptiveSessionExpired') : (formatError(error) || t('errorGeneric'))
+      );
       setStatus('answer-error');
     } finally {
       requestInFlight.current = false;
@@ -413,20 +415,32 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
             <div className="space-y-3" aria-live="polite">
               <StatusMessage type="error" message={errorMessage} />
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => submitAnswer()}
-                  className="min-h-11 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                >
-                  {t('retryAdaptiveAnswer')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => submitAnswer({ finish: true, finishReason: 'provider_error' })}
-                  className="min-h-11 rounded-xl border border-gray-300 dark:border-gray-600 px-4 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200"
-                >
-                  {t('finishAfterAdaptiveError')}
-                </button>
+                {sessionExpired ? (
+                  <button
+                    type="button"
+                    onClick={resetSession}
+                    className="min-h-11 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    {t('newAdaptiveSession')}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => submitAnswer()}
+                      className="min-h-11 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      {t('retryAdaptiveAnswer')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => submitAnswer({ finish: true, finishReason: 'provider_error' })}
+                      className="min-h-11 rounded-xl border border-gray-300 dark:border-gray-600 px-4 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200"
+                    >
+                      {t('finishAfterAdaptiveError')}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
