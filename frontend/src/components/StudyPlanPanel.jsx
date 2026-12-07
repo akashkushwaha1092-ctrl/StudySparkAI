@@ -91,7 +91,7 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-4 border-b border-gray-100 dark:border-gray-800 pb-4">
-        <div>
+        <div className="min-w-0">
           <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block mb-1">
             {t('personalizedRoadmap')}
           </span>
@@ -106,14 +106,15 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
         </div>
 
         <button
+          type="button"
           onClick={handleCopy}
-          className="inline-flex min-h-11 min-w-11 items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition"
+          className="inline-flex min-h-11 min-w-11 flex-shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition"
           aria-label="Copy plan to clipboard"
         >
           {copied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-emerald-600 dark:text-emerald-400">{t('copied')}</span>
+              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+              <span className="text-emerald-700 dark:text-emerald-400">{t('copied')}</span>
             </>
           ) : (
             <>
@@ -182,7 +183,7 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
                 className="rounded-xl border border-[#E5E3DA] dark:border-[#2C3140] bg-white dark:bg-[#181B24] overflow-hidden"
               >
                 {/* Day Header */}
-                <div className="px-4 py-2.5 bg-[#FAFAF7] dark:bg-[#141720] border-b border-[#E5E3DA] dark:border-[#2C3140] flex items-center justify-between text-xs">
+                <div className="px-4 py-2.5 bg-[#FAFAF7] dark:bg-[#141720] border-b border-[#E5E3DA] dark:border-[#2C3140] flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                     <span className="w-5 h-5 rounded-md bg-indigo-600 text-white flex items-center justify-center text-[10px]">
                       {day.day}
@@ -211,7 +212,7 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
                       return (
                         <label
                           key={sess.id}
-                          className={`p-3 rounded-lg border text-xs flex items-center justify-between gap-3 cursor-pointer transition ${
+                          className={`min-h-11 p-3 rounded-lg border text-xs flex items-center justify-between gap-3 cursor-pointer transition ${
                             isDone
                               ? 'bg-gray-50 dark:bg-gray-900/40 border-gray-200 dark:border-gray-800'
                               : 'bg-white dark:bg-[#181B24] border-gray-200 dark:border-gray-700/80 hover:border-indigo-400'
@@ -310,11 +311,27 @@ export default function StudyPlanPanel() {
     );
   };
 
+  const getDeadlineError = (deadline) => {
+    if (!deadline) return '';
+    const baseDateStr = startDate || new Date().toISOString().split('T')[0];
+    const startMs = Date.parse(`${baseDateStr}T00:00:00Z`);
+    const deadlineMs = Date.parse(`${deadline}T00:00:00Z`);
+    if (!Number.isFinite(startMs) || !Number.isFinite(deadlineMs)) return '';
+    if (deadlineMs < startMs) return t('deadlineBeforeStart');
+    if (deadlineMs > startMs + 30 * 86400000) return t('deadlineTooFar');
+    return '';
+  };
+
+  const dailyHoursInvalid =
+    !Number.isFinite(dailyHours) ||
+    dailyHours < 0.5 ||
+    dailyHours > 12.0 ||
+    Math.round(dailyHours * 2) !== dailyHours * 2;
+
   const isValid =
     subjects.length >= 1 &&
-    subjects.every((s) => s.name.trim().length >= 1) &&
-    dailyHours >= 0.5 &&
-    dailyHours <= 12.0;
+    subjects.every((s) => s.name.trim().length >= 1 && !getDeadlineError(s.deadline)) &&
+    !dailyHoursInvalid;
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
@@ -394,7 +411,7 @@ export default function StudyPlanPanel() {
                     <button
                       type="button"
                       onClick={() => handleRemoveSubject(idx)}
-                      className="text-gray-400 hover:text-red-500 transition p-1"
+                      className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition p-1"
                       title={t('removeSubject')}
                       aria-label={t('removeSubject')}
                     >
@@ -405,44 +422,64 @@ export default function StudyPlanPanel() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-500 mb-1">
+                    <label
+                      htmlFor={`subject-name-${idx}`}
+                      className="block text-[11px] font-semibold text-gray-500 mb-1"
+                    >
                       {t('subjectName')}
                     </label>
                     <input
+                      id={`subject-name-${idx}`}
                       type="text"
                       placeholder={t('subjectPlaceholder')}
                       value={sub.name}
                       maxLength={80}
+                      aria-invalid={sub.name.length > 0 && sub.name.trim().length === 0}
                       onChange={(e) => handleSubjectChange(idx, 'name', e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                      className="w-full min-h-11 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600"
                       required
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-500 mb-1">
+                    <label
+                      htmlFor={`subject-deadline-${idx}`}
+                      className="block text-[11px] font-semibold text-gray-500 mb-1"
+                    >
                       {t('targetDeadline')}
                     </label>
                     <input
+                      id={`subject-deadline-${idx}`}
                       type="date"
                       value={sub.deadline}
+                      aria-describedby={getDeadlineError(sub.deadline) ? `subject-deadline-err-${idx}` : undefined}
+                      aria-invalid={Boolean(getDeadlineError(sub.deadline))}
                       onChange={(e) => handleSubjectChange(idx, 'deadline', e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                      className="w-full min-h-11 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600"
                     />
+                    {getDeadlineError(sub.deadline) && (
+                      <p id={`subject-deadline-err-${idx}`} className="mt-1 text-[11px] text-red-600 dark:text-red-400 font-medium">
+                        {getDeadlineError(sub.deadline)}
+                      </p>
+                    )}
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-500 mb-1">
+                  <label
+                    htmlFor={`subject-topics-${idx}`}
+                    className="block text-[11px] font-semibold text-gray-500 mb-1"
+                  >
                     {t('topicsChapters')}
                   </label>
                   <input
+                    id={`subject-topics-${idx}`}
                     type="text"
                     placeholder={t('topicsPlaceholder')}
                     value={sub.topics}
                     maxLength={300}
                     onChange={(e) => handleSubjectChange(idx, 'topics', e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                    className="w-full min-h-11 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600"
                   />
                 </div>
               </div>
@@ -453,7 +490,7 @@ export default function StudyPlanPanel() {
             <button
               type="button"
               onClick={handleAddSubject}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 transition"
+              className="min-h-11 px-2 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 rounded-lg transition"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t('addSubject')}</span>
@@ -464,33 +501,48 @@ export default function StudyPlanPanel() {
         {/* Global Controls: Hours per day & Start Date */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-100 dark:border-gray-800">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400 mb-1">
+            <label
+              htmlFor="plan-daily-hours"
+              className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400 mb-1"
+            >
               {t('dailyStudyHours')}
             </label>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <input
+                id="plan-daily-hours"
                 type="number"
                 min="0.5"
                 max="12.0"
                 step="0.5"
                 value={dailyHours}
+                aria-describedby={dailyHoursInvalid ? 'plan-daily-hours-err' : undefined}
+                aria-invalid={dailyHoursInvalid}
                 onChange={(e) => setDailyHours(parseFloat(e.target.value) || 0.5)}
-                className="w-32 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                className="w-32 min-h-11 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
                 required
               />
               <span className="text-xs text-gray-500">{t('hoursPerDay')}</span>
             </div>
+            {dailyHoursInvalid && (
+              <p id="plan-daily-hours-err" className="mt-1 text-[11px] text-red-600 dark:text-red-400 font-medium">
+                {t('dailyHoursInvalid')}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400 mb-1">
+            <label
+              htmlFor="plan-start-date"
+              className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400 mb-1"
+            >
               {t('startDate')}
             </label>
             <input
+              id="plan-start-date"
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="w-full sm:w-48 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full min-h-11 sm:w-48 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
             />
           </div>
         </div>
@@ -499,7 +551,7 @@ export default function StudyPlanPanel() {
         <button
           type="submit"
           disabled={status === 'loading' || !isValid}
-          className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:text-gray-700 dark:disabled:text-gray-200 disabled:opacity-100 text-white font-semibold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-11 sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:text-gray-700 dark:disabled:text-gray-200 disabled:opacity-100 text-white font-semibold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
         >
           <Sparkles className="w-4 h-4" />
           <span>{status === 'loading' ? t('creatingPlan') : t('createPlan')}</span>
@@ -508,6 +560,9 @@ export default function StudyPlanPanel() {
 
       {/* Results / Status Area */}
       <div className="pt-2">
+        <div className="sr-only" aria-live="polite">
+          {status === 'success' && plan ? t('planReady') : ''}
+        </div>
         {status === 'loading' && <StatusMessage type="loading" message={t('sequencingPlan')} />}
         {status === 'error' && (
           <StatusMessage type="error" message={errorMessage} onRetry={handleSubmit} />
