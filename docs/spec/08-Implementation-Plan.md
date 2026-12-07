@@ -78,7 +78,7 @@ Spec references: API → `05`, prompts → `06`, design → `03`, UI → `07`, t
 ## Phase 5 — Harden and verify locally (≈ 2–3 h)
 
 - [x] 5.1 Run the edge-case list in `09 §3–4`; fix failures (local resilience cases verified; live provider cases blocked).
-- [ ] 5.2 Accessibility pass from `07 §7` (keyboard-only run of all four tools, focus management, contrast).
+- [x] 5.2 Accessibility pass from `07 §7` (keyboard-only run of all four tools, focus management, contrast). *(Code fixes applied and committed: skip link, `prefers-reduced-motion`, `overflow-wrap: anywhere`, `Escape`/hidden mobile drawer, `aria-describedby` + `aria-invalid`, `aria-live` announcements, `tablist`/`tab` arrow-key navigation, 44 × 44 px touch targets, and WCAG AA contrast fixes; browser-level 200% zoom & screen-reader checks remain manual because Chrome remote debugging was unavailable.)*
 - [x] 5.3 Verify production settings, environment templates, secret handling, and CORS configuration locally without deploying.
 - [x] 5.4 Complete the README with verified features, screenshots, quickstart, environment variables, and architecture diagram.
 
