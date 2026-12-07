@@ -1,70 +1,69 @@
-﻿# StudySpark AI
+# StudySpark AI
 
 > Learn Smarter, Not Harder.
 
-StudySpark AI is a student-focused AI study companion built with a Vite + React frontend, a FastAPI backend, and Gemma 4 via the Gemini API. It helps students turn a topic, a set of class notes, or a deadline into a clear explanation, a summary, a quiz, a study plan, or a personalized adaptive practice session.
+StudySpark AI is a student-focused AI study companion built with a Vite + React frontend, a FastAPI backend, and Gemma 4 via the Gemini API. Its flagship **Adaptive Quiz** turns any topic or set of class notes into a personalized, difficulty-adjusting practice loop—alongside tools to explain topics, summarize notes, generate fixed five-question quizzes, and build deadline-aware study plans.
 
-## Why this project
+---
 
-StudySpark AI is designed to make studying more actionable without login flows, a database, or heavy infrastructure. The app keeps results in the browser with `localStorage`, uses the backend only for model-driven generation, and stays easy to demo locally.
+## Flagship Feature: Adaptive Quiz
 
-## Feature highlights
+Unlike static quizzes that serve a fixed list of questions, **Adaptive Quiz** dynamically adapts to each student's performance in real time:
 
-- Explain a Topic — clear explanations tailored to beginner, intermediate, or advanced learners.
-- Summarize Notes — turn notes into a concise summary with key points and important terms.
-- Generate Quiz — create a five-question MCQ quiz with answer explanations.
-- Generate Study Plan — build a daily study plan based on subjects, time, and deadlines.
-- Adaptive Quiz — the flagship feature. It creates a personalized quiz session that changes difficulty after each answer, revisits weak concepts, and ends with a session summary instead of a fixed set of questions.
+- **Dynamic Difficulty Loop:** Starts at the chosen difficulty (`easy`, `medium`, or `hard`). Correct non-practice answers step difficulty up; incorrect answers step difficulty down and trigger a targeted practice question.
+- **Weak-Concept Targeting:** Tracks missed `concept_tags` across the session and prioritizes the most frequent (and most recent) weak concept for focused practice before moving on.
+- **Source-Grounded Questions:** Every question includes a verbatim `source_anchor` from the student's submitted topic or notes, validated server-side.
+- **Server-Authoritative & Cheat-Resistant:**
+  - Active questions never expose `correct_index` or `explanation` to the browser before submission.
+  - All scoring, difficulty transitions, weak-concept aggregation, and question-ID sequencing are computed exclusively on the backend.
+- **Resilient & Idempotent:**
+  - Start retries reuse `session_nonce` without re-calling the model.
+  - Answer submissions use a UUID `answer_id` idempotency key and per-session `asyncio.Lock` to prevent duplicate or concurrent double-counting.
+  - If next-question generation fails, the pending answer is preserved so the student can safely retry or finish with their current score.
+- **Privacy-First History:** Only a sanitized session summary (`session_id`, `score`, `answered_count`, `difficulty_history`, `weak_concepts`, `completion_reason`) is saved to `localStorage`—never raw notes, questions, or answers.
 
-### Adaptive Quiz (featured)
+---
 
-The Adaptive Quiz is the smart revision loop in the app:
+## All Features
 
-- Starts from the selected difficulty and topic or notes.
-- Raises difficulty after correct answers and lowers it after mistakes.
-- Reuses targeted questions to reinforce weak concepts.
-- Tracks score, difficulty history, weak concepts, and completion reason.
-- Saves only a concise summary to history rather than raw question content or answers.
+- **Adaptive Quiz (Flagship)** — Up to 10 sequential questions with real-time difficulty adaptation, weak-concept practice, and sanitized summary history.
+- **Explain a Topic** — Clear explanations tailored to `beginner`, `intermediate`, or `advanced` learners, with a real-life example, key takeaways, and a one-line recap.
+- **Summarize Notes** — Distill pasted notes into a concise summary, core points, and key vocabulary without adding outside facts.
+- **Generate Quiz** — Create a fixed five-question MCQ quiz with shuffled options and answer explanations.
+- **Generate Study Plan** — Build a realistic daily timetable (up to 14 days) balanced around subject deadlines and available study hours, with session check-offs.
+- **Study History & Accessibility** — Local-only history (up to 50 entries) with score stats, English and Hindi (`हिन्दी`) support, light/dark/system themes, keyboard navigation, and mobile-friendly layouts.
 
-This makes it ideal for self-testing and revision without forcing a one-size-fits-all quiz flow.
-
-## Screenshots
-
-| Desktop Dashboard | Mobile View |
-|---|---|
-| ![Desktop Dashboard](docs/assets/screenshots/01-home.png) | ![Mobile View](docs/assets/screenshots/03-mobile.png) |
-
-## Tech stack
-
-- Frontend: React, Vite, Tailwind CSS, React Router, and lucide-react
-- Backend: FastAPI, Pydantic v2, and slowapi
-- AI: Gemma 4 through Google’s `google-genai` SDK
-- Storage: browser `localStorage` only; no accounts and no application database
+---
 
 ## Architecture
 
 ```text
-Browser (Vite + React)
-  ├─ UI, theme, language, and local history
-  └─ Calls the backend through frontend/src/services/api.js
+Browser (Vite + React + Tailwind)
+  ├─ UI, theme, language, and localStorage history
+  └─ Calls backend only through frontend/src/services/api.js
           │
-          ▼
-FastAPI backend
-  ├─ request validation
-  ├─ rate limiting and CORS
-  ├─ prompt assembly
-  ├─ provider retries and error handling
-  └─ output validation and response envelopes
+          ▼  HTTP + JSON ({ ok, data, meta } / { ok: false, error })
+FastAPI Backend (single-process)
+  ├─ Request validation, 64 KiB body limit, CORS, and rate limiting
+  ├─ Prompt assembly and Gemma 4 calls via google-genai SDK
+  ├─ Output validation, post-processing, and single repair retry
+  └─ Bounded in-memory Adaptive Quiz session store (30-min TTL, 500-session cap)
           │
           ▼
 Gemini API / Gemma 4
 ```
 
-## Local setup
+**Storage & Deployment Note:**
+- No application database or user accounts. Study history, quiz scores, plan progress, and settings live in browser `localStorage` only.
+- Adaptive Quiz sessions are stored in backend process memory (30-minute inactivity TTL, 500-session cap); they require a single backend worker/process and are lost on server restart.
+
+---
+
+## Local Setup
 
 Use two terminals from the repository root.
 
-### 1) Start the backend
+### 1) Backend
 
 ```powershell
 cd backend
@@ -74,15 +73,16 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Set `GEMINI_API_KEY` in `backend\.env`, then run:
+Add your `GEMINI_API_KEY` to `backend\.env`, then start the server:
 
 ```powershell
 uvicorn main:app --reload --port 8000
 ```
 
-Open the health check at http://localhost:8000/api/health and the API docs at http://localhost:8000/docs.
+- Health check: `http://localhost:8000/api/health`
+- API docs (development only): `http://localhost:8000/docs`
 
-### 2) Start the frontend
+### 2) Frontend
 
 ```powershell
 cd frontend
@@ -91,92 +91,95 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open `http://localhost:5173`.
 
-The default frontend env template uses mock data (`VITE_USE_MOCKS=true`), which is useful for UI demos and screenshots. To use live AI responses, set `VITE_USE_MOCKS=false` in `frontend/.env` and ensure `backend/.env` contains a valid `GEMINI_API_KEY`.
+`frontend/.env.example` defaults to `VITE_USE_MOCKS=true` for offline UI demos. Set `VITE_USE_MOCKS=false` to use live backend responses.
 
-## Environment variables
+---
+
+## Environment Variables
 
 ### Backend (`backend/.env`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `GEMINI_API_KEY` | empty | Gemini API key for live responses |
+| `GEMINI_API_KEY` | empty | Gemini API key (server-side only, never expose in `VITE_*`) |
 | `GEMMA_MODEL` | `gemma-4-26b-a4b-it` | Gemma model ID |
 | `INFERENCE_PROVIDER` | `gemini_api` | AI provider |
-| `ALLOWED_ORIGINS` | `http://localhost:5173` | Frontend origins allowed by CORS |
-| `RATE_LIMIT` | `20/minute` | Request limit per client |
-| `MODEL_TIMEOUT_SECONDS` | `30` | Model call timeout |
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated CORS origins |
+| `RATE_LIMIT` | `20/minute` | Request limit per client IP |
+| `MODEL_TIMEOUT_SECONDS` | `75` | Timeout per model call |
 | `LOG_LEVEL` | `INFO` | Backend log level |
-| `APP_ENV` | `development` | Development or production mode |
+| `APP_ENV` | `development` | `development` or `production` |
 
 ### Frontend (`frontend/.env`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `VITE_API_BASE_URL` | `http://localhost:8000` | Backend URL |
-| `VITE_USE_MOCKS` | `true` | Toggle mock mode for the UI |
+| `VITE_API_BASE_URL` | `http://localhost:8000` | Backend base URL |
+| `VITE_USE_MOCKS` | `true` | Enable development mock fixtures |
 
-Important: keep `GEMINI_API_KEY` only in `backend/.env`. Never expose it in a frontend variable or source file.
+---
 
-## API overview
+## API Overview
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/api/health` | Check backend and AI status |
+| `GET` | `/api/health` | Check backend and AI configuration status |
+| `POST` | `/api/adaptive-quiz/start` | Start a server-authoritative adaptive quiz session |
+| `POST` | `/api/adaptive-quiz/answer` | Submit an answer (`answer_id` idempotent) and advance or finish |
 | `POST` | `/api/explain` | Explain a topic |
-| `POST` | `/api/summarize` | Summarize notes |
-| `POST` | `/api/quiz` | Generate a fixed five-question quiz |
-| `POST` | `/api/study-plan` | Generate a study plan |
-| `POST` | `/api/adaptive-quiz/start` | Start an adaptive quiz session |
-| `POST` | `/api/adaptive-quiz/answer` | Submit an answer and continue the adaptive flow |
+| `POST` | `/api/summarize` | Summarize pasted notes |
+| `POST` | `/api/quiz` | Generate a five-question MCQ quiz |
+| `POST` | `/api/study-plan` | Generate a day-by-day study plan |
 
-All AI responses follow the project envelope format: `{ ok, data, meta }` on success and `{ ok: false, error }` on failure.
+---
 
-## Project layout
+## Verification
+
+Run backend tests:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+Run frontend tests and production build:
+
+```powershell
+cd frontend
+npm test
+npm run build
+```
+
+---
+
+## Project Layout
 
 ```text
 StudySparkAI/
 ├── backend/
 │   ├── main.py
+│   ├── config.py
 │   ├── schemas.py
 │   ├── prompts.py
 │   ├── gemma_service.py
 │   ├── requirements.txt
-│   └── .env.example
+│   ├── .env.example
+│   └── tests/
 ├── frontend/
 │   ├── src/
-│   ├── public/
+│   │   ├── components/
+│   │   ├── context/
+│   │   ├── hooks/
+│   │   ├── pages/
+│   │   └── services/
+│   ├── tests/
 │   ├── package.json
+│   ├── vercel.json
 │   └── .env.example
 ├── docs/
 │   └── spec/
-├── README.md
-├── .gitignore
-└── package-lock.json
+├── AGENTS.md
+└── README.md
 ```
-
-## Development notes
-
-- The frontend talks to the backend only through `frontend/src/services/api.js`.
-- Model output is validated and parsed before it is returned to the UI.
-- The app supports both English and Hindi responses, plus light and dark themes.
-- Mock mode is available for frontend-only demos and screenshot work.
-
-## Verification
-
-Run backend tests from the `backend` directory:
-
-```powershell
-cd backend
-python -m pytest
-```
-
-Build the frontend from the `frontend` directory:
-
-```powershell
-cd frontend
-npm run build
-```
-
-This project is a local MVP intended for demo and validation, and it should be reviewed before production deployment.
