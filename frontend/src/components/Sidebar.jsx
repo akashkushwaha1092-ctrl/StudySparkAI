@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useSettings } from '../context/SettingsContext';
 import {
   LayoutDashboard,
@@ -58,6 +58,18 @@ export default function Sidebar({
   const { t } = useSettings();
   const badgeLabels = { Core: t('core'), '5 MCQs': t('fiveMcqs'), Timeline: t('timeline') };
 
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+        document.getElementById('mobile-nav-toggle')?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen, setSidebarOpen]);
+
   return (
     <>
       {/* Mobile / Tablet overlay backdrop */}
@@ -71,8 +83,10 @@ export default function Sidebar({
 
       {/* Sidebar drawer / panel */}
       <aside
+        id="primary-sidebar"
+        aria-label={t('navTools')}
         className={`fixed top-16 bottom-0 left-0 z-40 w-60 bg-white dark:bg-[#181B24] border-r border-[#E5E3DA] dark:border-[#2C3140] flex flex-col justify-between transition-transform duration-200 ease-in-out ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          sidebarOpen ? 'translate-x-0 visible' : '-translate-x-full invisible lg:visible lg:translate-x-0'
         }`}
       >
         {/* Navigation list */}
@@ -168,6 +182,7 @@ export function BottomTabBar({ activeTool, onSelectTool }) {
             key={tool.id}
             type="button"
             onClick={() => onSelectTool(tool.id)}
+            aria-current={isActive ? 'page' : undefined}
             className={`min-h-11 min-w-11 flex flex-col items-center justify-center py-1.5 px-3 rounded-lg text-[10px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24] ${
               isActive
                 ? 'text-indigo-600 dark:text-indigo-400'

@@ -85,7 +85,7 @@ export default function Home({
             <button
               type="button"
               onClick={() => setActiveTool('explain')}
-              className="px-5 py-2.5 rounded-xl bg-white text-indigo-950 font-bold text-xs sm:text-sm hover:bg-indigo-50 shadow-md transition flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-950"
+              className="min-h-11 px-5 py-2.5 rounded-xl bg-white text-indigo-950 font-bold text-xs sm:text-sm hover:bg-indigo-50 shadow-md transition flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-950"
             >
               <span>{t('startExplain')}</span>
               <ArrowRight className="w-4 h-4" />
@@ -93,7 +93,7 @@ export default function Home({
             <button
               type="button"
               onClick={() => setActiveTool('plan')}
-              className="px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm backdrop-blur border border-white/20 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-950"
+              className="min-h-11 px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm backdrop-blur border border-white/20 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-950"
             >
               <span>{t('buildPlan')}</span>
             </button>
@@ -208,8 +208,9 @@ export default function Home({
           </span>
           {onRefreshHealth && (
             <button
+              type="button"
               onClick={onRefreshHealth}
-              className="text-indigo-600 dark:text-indigo-400 hover:underline capitalize font-semibold"
+              className="min-h-11 inline-flex items-center px-2 text-indigo-600 dark:text-indigo-400 hover:underline capitalize font-semibold rounded-lg"
             >
               {loadingHealth ? t('checking') : t('refresh')}
             </button>
@@ -219,7 +220,7 @@ export default function Home({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div className="p-3 rounded-xl bg-white dark:bg-[#181B24] border border-gray-200 dark:border-gray-800">
             <span className="text-gray-400 block text-[11px]">{t('backendApi')}</span>
-            <span className={`font-bold ${isReady ? 'text-emerald-600' : 'text-red-500'}`}>
+            <span className={`font-bold ${isReady ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
               {isReady ? t('online') : t('engineOffline')}
             </span>
           </div>
@@ -235,7 +236,7 @@ export default function Home({
             <span className="text-gray-400 block text-[11px]">{t('aiConfigured')}</span>
             <span
               className={`font-bold ${
-                health?.ai_configured ? 'text-emerald-600' : 'text-amber-500'
+                health?.ai_configured ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
               }`}
             >
               {health?.ai_configured ? t('yesKeySet') : t('noPendingKey')}
