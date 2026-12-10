@@ -4,11 +4,12 @@
 
 ## 1. Design principles
 
-1. **Friendly and calm.** Feels like a clean study notebook, not an enterprise dashboard.
+1. **Premium and calm.** Feels like a modern EdTech SaaS product — minimal indigo/violet brand, generous whitespace, no visual clutter.
 2. **One task at a time.** One panel visible; a clear primary action in each.
 3. **Fast feedback.** Loading appears instantly; results are scrolled into view.
 4. **Never a dead end.** Every error offers *Try again*; every empty state tells the student what to do.
-5. **Readable first.** Generous type size and spacing; works for both English and Devanagari.
+5. **Readable first.** Consistent type scale and spacing; works for both English and Devanagari.
+6. **Theme-aware.** Light and dark themes share the same tokens, radii, and component patterns.
 
 ## 2. Layout
 
@@ -26,24 +27,34 @@
 
 ## 3. Design tokens
 
+Minimal indigo/violet identity. Semantic tokens live in `frontend/src/index.css` and are exposed to Tailwind in `tailwind.config.js`. Prefer token utilities (`bg-bg`, `text-primary`, `border-border`, `.ss-*` classes) over hard-coded hex.
+
 | Token | Light | Dark |
 |---|---|---|
-| `--bg` | `#FAFAF7` (warm paper) | `#0F1117` |
-| `--surface` | `#FFFFFF` | `#181B24` |
-| `--surface-2` | `#F1F0EA` | `#20242F` |
-| `--border` | `#E5E3DA` | `#2C3140` |
-| `--text` | `#1B1B1F` | `#ECEDF2` |
-| `--text-muted` | `#5F6068` | `#A0A4B2` |
+| `--bg` | `#F7F7FB` | `#0B0C12` |
+| `--surface` | `#FFFFFF` | `#14151F` |
+| `--surface-2` | `#EEF0F8` | `#1C1E2A` |
+| `--border` | `#E2E4F0` | `#2A2D3D` |
+| `--text` | `#12131A` | `#F2F3F8` |
+| `--text-muted` | `#5B5D6B` | `#A3A7B8` |
 | `--primary` (Spark Indigo) | `#4F46E5` | `#8B85FF` |
-| `--primary-contrast` | `#FFFFFF` | `#0F1117` |
-| `--accent` (Spark Amber) | `#F59E0B` | `#FBBF24` |
+| `--primary-hover` | `#4338CA` | `#A5A0FF` |
+| `--primary-soft` | `#EEF0FF` | `#222048` |
+| `--primary-contrast` | `#FFFFFF` | `#0B0C12` |
+| `--violet` (secondary brand) | `#6D28D9` | `#C4B5FD` |
+| `--accent` (callout / warning) | `#D97706` | `#FBBF24` |
 | `--success` | `#059669` | `#34D399` |
 | `--danger` | `#DC2626` | `#F87171` |
+| `--ring` | `#4F46E5` | `#8B85FF` |
+| `--shadow` | `0 1px 2px rgb(18 19 26 / 0.04), 0 8px 24px rgb(79 70 229 / 0.06)` | `none` |
 
 - Contrast must meet WCAG AA in both themes (check primary text on buttons and muted text on surfaces).
-- Radius: cards `rounded-2xl`, inputs/buttons `rounded-xl`. Shadow: very subtle in light mode; border-only in dark.
-- Font: **Inter** for Latin, **Noto Sans Devanagari** for Hindi (both from Google Fonts, `font-display: swap`). Base 16 px, line-height 1.6 (1.75 for Devanagari paragraphs).
-- Dark mode (Tailwind v4): class strategy with `@custom-variant dark (&:where(.dark, .dark *));`. Add `.dark` on `<html>`; default follows `prefers-color-scheme` until the user chooses.
+- Radius: cards `rounded-2xl` (16 px), inputs/buttons `rounded-xl` (12 px), icon wells `rounded-xl`.
+- Shadow: soft indigo-tinted elevation in light mode; border-only in dark (`--shadow: none`).
+- Font: **Inter** for Latin, **Noto Sans Devanagari** for Hindi (both from Google Fonts, `font-display: swap`). Base 16 px, line-height 1.6 (1.75 for Devanagari paragraphs). Display headings use `tracking-tight` and weight 600–700.
+- Spacing rhythm: 4 px base; common gaps `gap-3` / `gap-4` / `space-y-4` / `space-y-6`; card padding `p-4` mobile, `p-5 sm:p-6` desktop.
+- Shared utilities (`.ss-card`, `.ss-btn-primary`, `.ss-btn-secondary`, `.ss-btn-ghost`, `.ss-input`, `.ss-icon-well`, `.ss-segmented`, `.ss-chip`): defined in `index.css` `@layer components` for consistent adoption across screens.
+- Dark mode (Tailwind v3): `darkMode: 'class'`. Add `.dark` on `<html>`; default follows `prefers-color-scheme` until the user chooses (persisted in `studyspark:settings:v1`).
 - Motion: short fades/slides (≤ 200 ms); disabled under `prefers-reduced-motion`.
 
 ## 4. Shared components

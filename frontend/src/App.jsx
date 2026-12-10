@@ -44,10 +44,10 @@ function AppContent() {
   }, [seedDemoData]);
 
   return (
-    <div className="min-h-screen bg-[#FAFAF7] dark:bg-[#0F1117] text-[#1B1B1F] dark:text-[#ECEDF2] transition-colors flex flex-col">
+    <div className="ss-shell flex flex-col">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:min-h-11 focus:inline-flex focus:items-center focus:px-4 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:min-h-11 focus:inline-flex focus:items-center focus:px-4 focus:py-2 focus:rounded-xl focus:bg-primary focus:text-primary-contrast focus:text-xs focus:font-semibold focus:shadow-lg"
       >
         {t('skipToContent')}
       </a>
@@ -61,7 +61,7 @@ function AppContent() {
         onRefreshHealth={fetchHealth}
       />
 
-      <div className="flex-1 flex max-w-7xl w-full mx-auto">
+      <div className="flex-1 flex max-w-shell w-full mx-auto">
         {/* Left Sidebar */}
         <Sidebar
           activeTool={activeTool}
@@ -71,7 +71,7 @@ function AppContent() {
         />
 
         {/* Main Content Area */}
-        <main id="main-content" tabIndex={-1} className="flex-1 lg:pl-60 min-w-0 pb-20 sm:pb-12 outline-none">
+        <main id="main-content" tabIndex={-1} className="flex-1 lg:pl-sidebar min-w-0 pb-20 sm:pb-12 outline-none">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
             <Home
               activeTool={activeTool}
@@ -82,7 +82,7 @@ function AppContent() {
             />
 
             {/* Footer */}
-            <footer className="mt-12 pt-6 border-t border-[#E5E3DA] dark:border-[#2C3140] text-center text-xs text-gray-400 dark:text-gray-500">
+            <footer className="mt-12 pt-6 border-t border-border text-center text-xs text-text-muted">
               {t('safetyFooter')}
             </footer>
           </div>
