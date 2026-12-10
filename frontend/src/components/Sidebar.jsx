@@ -180,7 +180,7 @@ export default function Sidebar({
           <div className="space-y-1">
             {!collapsed && (
               <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-text-muted">
-                {t('settings')}
+                {t('library')}
               </div>
             )}
             {libraryItems.map((item) => (

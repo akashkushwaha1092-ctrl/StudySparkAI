@@ -21,6 +21,8 @@ import {
   Moon,
   Sun,
   Monitor,
+  TrendingUp,
+  Target,
 } from 'lucide-react';
 
 const TYPE_ICONS = {
@@ -226,16 +228,19 @@ function Dashboard({ setActiveTool, health, loadingHealth, onRefreshHealth }) {
       id: 'quizzes',
       label: t('quizzesTaken'),
       value: String(stats.quizzesTaken),
+      icon: CheckCircle2,
     },
     {
       id: 'activity',
       label: t('studyActivity'),
       value: t('activityItems', { count: history.length }),
+      icon: History,
     },
     {
       id: 'average',
       label: t('averageScore'),
       value: stats.avgScore,
+      icon: TrendingUp,
     },
     {
       id: 'progress',
@@ -244,13 +249,18 @@ function Dashboard({ setActiveTool, health, loadingHealth, onRefreshHealth }) {
         planProgressStats.percent === null
           ? '—'
           : `${planProgressStats.percent}%`,
-      hint: planProgressStats.percent === null ? planProgressStats.label : planProgressStats.label,
+      hint: planProgressStats.label,
+      icon: Target,
     },
   ];
 
   return (
     <div className="space-y-8">
-      <section className="ss-panel relative overflow-hidden">
+      <section className="ss-panel relative overflow-hidden border-primary/15 bg-gradient-to-br from-surface via-surface to-primary-soft/40">
+        <div
+          className="pointer-events-none absolute -right-8 -top-12 h-48 w-48 rounded-full bg-primary/5 blur-2xl sm:-right-4 sm:-top-8"
+          aria-hidden="true"
+        />
         <div className="relative z-10 max-w-2xl space-y-3">
           <span className="ss-badge-primary inline-flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5" />
@@ -285,17 +295,25 @@ function Dashboard({ setActiveTool, health, loadingHealth, onRefreshHealth }) {
           <h3 className="ss-eyebrow">{t('studyStats')}</h3>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {statCards.map((card) => (
-            <div key={card.id} className="ss-card p-4">
-              <p className="ss-helper">{card.label}</p>
-              <p className="mt-1 text-xl font-bold tracking-tight text-text sm:text-2xl">
-                {card.value}
-              </p>
-              {card.hint && card.id === 'progress' && (
-                <p className="mt-1 text-[11px] leading-snug text-text-muted">{card.hint}</p>
-              )}
-            </div>
-          ))}
+          {statCards.map((card) => {
+            const Icon = card.icon;
+            return (
+              <div key={card.id} className="ss-card min-w-0 p-4 transition-colors hover:border-primary/30 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="ss-helper min-w-0">{card.label}</p>
+                  <span className="ss-icon-well-sm h-8 w-8 rounded-lg">
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-2 break-words text-xl font-bold tracking-tight text-text sm:text-2xl">
+                  {card.value}
+                </p>
+                {card.hint && (
+                  <p className="mt-1 text-[11px] leading-snug text-text-muted">{card.hint}</p>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -312,7 +330,7 @@ function Dashboard({ setActiveTool, health, loadingHealth, onRefreshHealth }) {
                 key={tool.id}
                 type="button"
                 onClick={() => setActiveTool(tool.id)}
-                className="ss-card group w-full space-y-3 p-5 text-left transition duration-150 hover:border-primary/40"
+                className="ss-card group w-full space-y-3 p-5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-primary/40"
               >
                 <div className="ss-icon-well">
                   <Icon className="h-5 w-5" />

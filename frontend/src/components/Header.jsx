@@ -113,6 +113,9 @@ export default function Header({
           <div
             className="flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-2 py-1 text-xs font-medium transition-colors sm:px-2.5"
             title={statusTitle}
+            role="status"
+            aria-label={statusTitle}
+            aria-live="polite"
           >
             <span
               className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${
