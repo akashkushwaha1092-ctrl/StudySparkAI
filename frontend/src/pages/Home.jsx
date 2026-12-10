@@ -46,6 +46,23 @@ function relativeTime(iso, language) {
   return rtf.format(-Math.round(diffMs / day), 'day');
 }
 
+function handleSettingsRadioKeyDown(event) {
+  const movement = {
+    ArrowDown: 1,
+    ArrowRight: 1,
+    ArrowUp: -1,
+    ArrowLeft: -1,
+  }[event.key];
+  if (!movement) return;
+  const radios = Array.from(event.currentTarget.querySelectorAll('[role="radio"]:not(:disabled)'));
+  const currentIndex = radios.indexOf(event.target);
+  if (currentIndex < 0) return;
+  event.preventDefault();
+  const nextIndex = (currentIndex + movement + radios.length) % radios.length;
+  radios[nextIndex].focus();
+  radios[nextIndex].click();
+}
+
 function SettingsPanel({ health, loadingHealth, onRefreshHealth }) {
   const { theme, language, setTheme, setLanguage, t } = useSettings();
   const isReady = health?.status === 'ok';
@@ -68,7 +85,7 @@ function SettingsPanel({ health, loadingHealth, onRefreshHealth }) {
 
       <section className="ss-panel space-y-4">
         <h3 className="ss-eyebrow">{t('appearance')}</h3>
-        <div className="ss-segmented grid-cols-3" role="radiogroup" aria-label={t('appearance')}>
+        <div className="ss-segmented grid-cols-3" role="radiogroup" aria-label={t('appearance')} onKeyDown={handleSettingsRadioKeyDown}>
           {themeOptions.map((option) => {
             const Icon = option.icon;
             const active = theme === option.id;
@@ -78,6 +95,7 @@ function SettingsPanel({ health, loadingHealth, onRefreshHealth }) {
                 type="button"
                 role="radio"
                 aria-checked={active}
+                tabIndex={active ? 0 : -1}
                 data-active={active}
                 onClick={() => setTheme(option.id)}
                 className={`ss-segmented-item ss-focus-ring inline-flex items-center justify-center gap-1.5 ${
@@ -94,7 +112,7 @@ function SettingsPanel({ health, loadingHealth, onRefreshHealth }) {
 
       <section className="ss-panel space-y-4">
         <h3 className="ss-eyebrow">{t('outputLanguage')}</h3>
-        <div className="ss-segmented grid-cols-2" role="radiogroup" aria-label={t('outputLanguage')}>
+        <div className="ss-segmented grid-cols-2" role="radiogroup" aria-label={t('outputLanguage')} onKeyDown={handleSettingsRadioKeyDown}>
           {[
             { id: 'en', label: 'English' },
             { id: 'hi', label: 'हिंदी' },
@@ -106,6 +124,7 @@ function SettingsPanel({ health, loadingHealth, onRefreshHealth }) {
                 type="button"
                 role="radio"
                 aria-checked={active}
+                tabIndex={active ? 0 : -1}
                 data-active={active}
                 onClick={() => setLanguage(option.id)}
                 className={`ss-segmented-item ss-focus-ring inline-flex items-center justify-center gap-1.5 ${

@@ -104,13 +104,31 @@ export default function Sidebar({
   collapsed = false,
 }) {
   const { t } = useSettings();
+  const sidebarRef = React.useRef(null);
 
   useEffect(() => {
     if (!sidebarOpen) return;
+    sidebarRef.current?.focus();
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         setSidebarOpen(false);
         document.getElementById('mobile-nav-toggle')?.focus();
+        return;
+      }
+      if (event.key === 'Tab') {
+        const focusable = Array.from(
+          sidebarRef.current?.querySelectorAll('button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])') || []
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -140,7 +158,9 @@ export default function Sidebar({
 
       <aside
         id="primary-sidebar"
+        ref={sidebarRef}
         aria-label={t('navTools')}
+        tabIndex={-1}
         className={`fixed bottom-0 left-0 top-16 z-40 flex w-60 flex-col border-r border-border bg-surface transition-all duration-200 ease-out ${widthClass} ${
           sidebarOpen
             ? 'visible translate-x-0'

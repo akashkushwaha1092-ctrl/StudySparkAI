@@ -71,6 +71,7 @@ export default function StudyHistory({ onNavigateToTool }) {
   const [dateFilter, setDateFilter] = useState('all');
   const [deleteItemId, setDeleteItemId] = useState(null);
   const clearCancelRef = useRef(null);
+  const deleteCancelRef = useRef(null);
   const detailHeadingRef = useRef(null);
 
   useEffect(() => {
@@ -80,9 +81,22 @@ export default function StudyHistory({ onNavigateToTool }) {
   }, [showClearConfirm]);
 
   useEffect(() => {
-    if (viewingItem?.type === 'adaptive') {
-      detailHeadingRef.current?.focus();
-    }
+    if (deleteItemId) deleteCancelRef.current?.focus();
+  }, [deleteItemId]);
+
+  useEffect(() => {
+    if (!showClearConfirm && !deleteItemId) return undefined;
+    const handleEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      setShowClearConfirm(false);
+      setDeleteItemId(null);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [showClearConfirm, deleteItemId]);
+
+  useEffect(() => {
+    if (viewingItem) detailHeadingRef.current?.focus();
   }, [viewingItem]);
 
   const handleTabKeyDown = (event) => {
@@ -466,7 +480,7 @@ export default function StudyHistory({ onNavigateToTool }) {
                     >
                       {t('deleteYes')}
                     </button>
-                    <button type="button" onClick={() => setDeleteItemId(null)} className="ss-btn-secondary ss-focus-ring">
+                    <button ref={deleteCancelRef} type="button" onClick={() => setDeleteItemId(null)} className="ss-btn-secondary ss-focus-ring">
                       {t('cancel')}
                     </button>
                   </div>

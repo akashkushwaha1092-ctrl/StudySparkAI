@@ -98,6 +98,17 @@ export function StudyPlanResult({
   const safeAvailableMinutes = Number.isFinite(Number(availableMinutes))
     ? Math.max(0, Number(availableMinutes))
     : null;
+  const firstDay = plan.days?.[0];
+  const firstDayScheduledMinutes = firstDay
+    ? firstDay.sessions.reduce(
+        (sum, session) => sum + (Number.isFinite(session.minutes) ? session.minutes : 0),
+        0
+      )
+    : 0;
+  const firstDayRemainingMinutes =
+    safeAvailableMinutes !== null
+      ? safeAvailableMinutes - firstDayScheduledMinutes
+      : null;
 
   const handleCopy = async () => {
     try {
@@ -212,20 +223,22 @@ export function StudyPlanResult({
               <Clock3 className="h-4 w-4 text-primary" aria-hidden="true" />
               {t('scheduledTime')}
             </span>
-            <p className="mt-1 text-xl font-bold text-text">
-              {plan.days.reduce((sum, day) =>
-                sum + day.sessions.reduce((daySum, session) =>
-                  daySum + (Number.isFinite(session.minutes) ? session.minutes : 0), 0
-                ), 0
-              )} min
-            </p>
+            <p className="mt-1 text-xl font-bold text-text">{firstDayScheduledMinutes} min</p>
+            <p className="mt-1 text-[11px] text-text-muted">{t('dayNumber', { day: firstDay?.day || 1 })}</p>
           </div>
           <div className="rounded-xl border border-border bg-surface p-4">
             <span className="flex items-center gap-2 text-xs text-text-muted">
               <ListChecks className="h-4 w-4 text-success" aria-hidden="true" />
               {t('remainingDailyTime')}
             </span>
-            <p className="mt-1 text-xs text-text-muted">{t('dailyTimeComputedPerDay')}</p>
+            <p className={`mt-1 text-xl font-bold ${firstDayRemainingMinutes < 0 ? 'text-danger' : 'text-text'}`}>
+              {firstDayRemainingMinutes < 0 ? '0 min' : `${firstDayRemainingMinutes} min`}
+            </p>
+            <p className="mt-1 text-[11px] text-text-muted">
+              {firstDayRemainingMinutes < 0
+                ? t('invalidOverBudgetDay')
+                : t('dayNumber', { day: firstDay?.day || 1 })}
+            </p>
           </div>
         </div>
       )}
