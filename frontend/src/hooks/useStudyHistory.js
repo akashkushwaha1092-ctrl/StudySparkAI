@@ -70,6 +70,9 @@ export function normalizeHistory(items) {
           : new Date(0).toISOString(),
         language: item.language === 'hi' ? 'hi' : 'en',
         result: safeResult,
+        ...(item.request && typeof item.request === 'object' && !Array.isArray(item.request)
+          ? { request: item.request }
+          : {}),
         ...(item.type === 'adaptive'
           ? { score: safeResult.score, total: safeResult.answered_count }
           : Number.isFinite(item.score) && Number.isFinite(item.total) && item.total > 0
@@ -192,7 +195,7 @@ export function useStudyHistory() {
   }, []);
 
   const addEntry = useCallback(
-    ({ type, language = 'en', title, result = {} }) => {
+    ({ type, language = 'en', title, request, result = {} }) => {
       if (!HISTORY_TYPES.has(type) || !isValidResult(type, result)) {
         console.warn('Skipped saving invalid study history entry.');
         return null;
@@ -207,6 +210,9 @@ export function useStudyHistory() {
         createdAt: new Date().toISOString(),
         language: language === 'hi' ? 'hi' : 'en',
         result,
+        ...(request && typeof request === 'object' && !Array.isArray(request)
+          ? { request }
+          : {}),
       };
 
       persistHistory([newEntry, ...history.filter((item) => item.id !== id)]);

@@ -14,6 +14,11 @@ import {
   PenTool,
   RotateCcw,
   CheckCircle2,
+  Clock3,
+  CalendarDays,
+  AlertTriangle,
+  ListChecks,
+  TimerReset,
 } from 'lucide-react';
 
 const ACTIVITY_ICONS = {
@@ -30,16 +35,49 @@ const ACTIVITY_COLORS = {
   test: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
 };
 
-export function StudyPlanResult({ plan, planId, language = 'en' }) {
+export function StudyPlanResult({
+  plan,
+  planId,
+  language = 'en',
+  availableMinutes,
+  subjects = [],
+}) {
   const { t } = useSettings();
   const { planProgress, updatePlanProgress, storageWarning } = useStudyHistory();
   const [copied, setCopied] = useState(false);
   const completedSessions = planId ? (planProgress[planId] || {}) : {};
   const headingRef = useRef(null);
 
+  const validPlan =
+    plan &&
+    typeof plan === 'object' &&
+    Number.isFinite(plan.horizon_days) &&
+    plan.horizon_days > 0 &&
+    Array.isArray(plan.days) &&
+    plan.days.every((day) =>
+      day &&
+      Number.isFinite(day.day) &&
+      typeof day.date === 'string' &&
+      Array.isArray(day.sessions) &&
+      day.sessions.every((session) =>
+        session &&
+        typeof session.id === 'string' &&
+        typeof session.subject === 'string' &&
+        typeof session.topic === 'string' &&
+        Number.isFinite(session.minutes) &&
+        typeof session.activity === 'string'
+      )
+    );
+
   useEffect(() => {
-    headingRef.current?.focus();
-  }, [plan]);
+    if (validPlan) headingRef.current?.focus();
+  }, [plan, validPlan]);
+
+  if (!validPlan) {
+    return (
+      <StatusMessage type="error" message={t('invalidPlanData')} />
+    );
+  }
 
   const toggleSession = (sessionId, completed) => {
     if (planId) updatePlanProgress(planId, sessionId, completed);
@@ -57,6 +95,9 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
   const progressPercent = totalSessionsCount
     ? Math.round((completedCount / totalSessionsCount) * 100)
     : 0;
+  const safeAvailableMinutes = Number.isFinite(Number(availableMinutes))
+    ? Math.max(0, Number(availableMinutes))
+    : null;
 
   const handleCopy = async () => {
     try {
@@ -86,65 +127,116 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
   return (
     <article
       lang={language || 'en'}
-      className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] shadow-sm space-y-6"
+      className="ss-card min-w-0 space-y-5 p-4 sm:p-6"
       aria-labelledby="plan-result-title"
     >
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4 border-b border-gray-100 dark:border-gray-800 pb-4">
+      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block mb-1">
+          <span className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary">
+            <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
             {t('personalizedRoadmap')}
           </span>
           <h2
             id="plan-result-title"
             ref={headingRef}
             tabIndex={-1}
-            className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 outline-none"
+            className="text-xl font-bold text-text outline-none sm:text-2xl"
           >
             {t('dayStudyPlan', { days: plan.horizon_days })}
           </h2>
         </div>
-
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex min-h-11 min-w-11 flex-shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition"
-          aria-label="Copy plan to clipboard"
+          className="ss-btn-secondary ss-focus-ring w-full sm:w-auto"
+          aria-label={t('copyAsText')}
         >
           {copied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-              <span className="text-emerald-700 dark:text-emerald-400">{t('copied')}</span>
+              <Check className="h-4 w-4 text-success" aria-hidden="true" />
+              <span className="text-success">{t('copied')}</span>
             </>
           ) : (
             <>
-              <Copy className="w-3.5 h-3.5" />
+              <Copy className="h-4 w-4" aria-hidden="true" />
               <span>{t('copyAsText')}</span>
             </>
           )}
         </button>
       </div>
 
-      {/* Summary card */}
-      <div className="p-4 rounded-xl bg-[#F1F0EA] dark:bg-[#20242F] border border-[#E5E3DA] dark:border-[#2C3140] text-xs sm:text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+      <div className="rounded-xl border border-border bg-surface-2 p-4 text-sm leading-relaxed text-text-muted">
         {plan.summary}
       </div>
 
+      {Array.isArray(subjects) && subjects.some((subject) => subject?.deadline) && (
+        <div className="rounded-xl border border-border bg-surface p-4">
+          <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-text-muted">
+            <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
+            {t('upcomingDeadlines')}
+          </h3>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {subjects
+              .filter((subject) => subject?.deadline)
+              .sort((a, b) => a.deadline.localeCompare(b.deadline))
+              .map((subject) => (
+                <span key={`${subject.name}-${subject.deadline}`} className="ss-chip min-h-11">
+                  <strong className="text-text">{subject.name}</strong>
+                  <span aria-hidden="true">·</span>
+                  <span>{subject.deadline}</span>
+                </span>
+              ))}
+          </div>
+        </div>
+      )}
+
       {/* Truncated notice if horizon exceeded 14 days */}
       {plan.truncated && (
-        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300">
+        <div className="flex items-start gap-2 rounded-xl border border-accent/30 bg-accent/10 p-3 text-xs text-text">
+          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-accent" aria-hidden="true" />
           {t('truncatedPlan')}
         </div>
       )}
 
-      {/* Progress Bar */}
+      {safeAvailableMinutes !== null && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <span className="flex items-center gap-2 text-xs text-text-muted">
+              <TimerReset className="h-4 w-4 text-primary" aria-hidden="true" />
+              {t('availableDailyTime')}
+            </span>
+            <p className="mt-1 text-xl font-bold text-text">{safeAvailableMinutes} min</p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <span className="flex items-center gap-2 text-xs text-text-muted">
+              <Clock3 className="h-4 w-4 text-primary" aria-hidden="true" />
+              {t('scheduledTime')}
+            </span>
+            <p className="mt-1 text-xl font-bold text-text">
+              {plan.days.reduce((sum, day) =>
+                sum + day.sessions.reduce((daySum, session) =>
+                  daySum + (Number.isFinite(session.minutes) ? session.minutes : 0), 0
+                ), 0
+              )} min
+            </p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <span className="flex items-center gap-2 text-xs text-text-muted">
+              <ListChecks className="h-4 w-4 text-success" aria-hidden="true" />
+              {t('remainingDailyTime')}
+            </span>
+            <p className="mt-1 text-xs text-text-muted">{t('dailyTimeComputedPerDay')}</p>
+          </div>
+        </div>
+      )}
+
       {totalSessionsCount > 0 && (
-        <div className="p-4 rounded-xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-gray-700 dark:text-gray-300">
+        <div className="space-y-2 rounded-xl border border-border bg-surface p-4">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-text">
               {t('sessionProgress')}
             </span>
-            <span className="font-bold text-indigo-600 dark:text-indigo-400">
+            <span className="font-bold text-primary">
               {t('sessionsDone', { done: completedCount, total: totalSessionsCount, percent: progressPercent })}
             </span>
           </div>
@@ -176,28 +268,72 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
             const totalMinutes = hasSessions
               ? day.sessions.reduce((acc, s) => acc + s.minutes, 0)
               : 0;
+            const overBudget =
+              safeAvailableMinutes !== null &&
+              Number.isFinite(totalMinutes) &&
+              totalMinutes > safeAvailableMinutes;
+            const remainingMinutes =
+              safeAvailableMinutes !== null
+                ? safeAvailableMinutes - totalMinutes
+                : null;
+            const budgetPercent =
+              safeAvailableMinutes !== null && safeAvailableMinutes > 0
+                ? Math.min(100, Math.round((totalMinutes / safeAvailableMinutes) * 100))
+                : 0;
 
             return (
               <div
                 key={day.day}
-                className="rounded-xl border border-[#E5E3DA] dark:border-[#2C3140] bg-white dark:bg-[#181B24] overflow-hidden"
+                className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface"
               >
-                {/* Day Header */}
-                <div className="px-4 py-2.5 bg-[#FAFAF7] dark:bg-[#141720] border-b border-[#E5E3DA] dark:border-[#2C3140] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-md bg-indigo-600 text-white flex items-center justify-center text-[10px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2 px-4 py-3 text-xs">
+                  <div className="flex min-w-0 items-center gap-2 font-bold text-text">
+                    <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-primary text-primary-contrast text-[10px]">
                       {day.day}
                     </span>
                     <span>{t('dayNumber', { day: day.day })}</span>
-                    <span className="text-gray-400 font-normal">· {day.date}</span>
+                    <span className="break-words font-normal text-text-muted">· {day.date}</span>
                   </div>
-                  <span className="text-gray-500 dark:text-gray-400 font-medium">
+                  <span className="font-medium text-text-muted">
                     {hasSessions ? t('totalMinutes', { minutes: totalMinutes }) : t('restDay')}
                   </span>
                 </div>
 
-                {/* Sessions list */}
-                <div className="p-3 space-y-2">
+                {safeAvailableMinutes !== null && (
+                  <div className="border-b border-border px-4 py-3">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-text">
+                        {t('dailyTimeBudget')}
+                      </span>
+                      <span className={overBudget ? 'font-bold text-danger' : 'font-bold text-primary'}>
+                        {overBudget
+                          ? t('overDailyBudget', { minutes: totalMinutes - safeAvailableMinutes })
+                          : t('remainingMinutes', { minutes: remainingMinutes })}
+                      </span>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label={t('dailyTimeBudget')}
+                      aria-valuemin={0}
+                      aria-valuemax={safeAvailableMinutes}
+                      aria-valuenow={Math.min(totalMinutes, safeAvailableMinutes)}
+                      className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"
+                    >
+                      <div
+                        className={`h-full transition-all duration-300 motion-reduce:transition-none ${overBudget ? 'bg-danger' : 'bg-primary'}`}
+                        style={{ width: `${budgetPercent}%` }}
+                      />
+                    </div>
+                    {overBudget && (
+                      <p className="mt-2 flex items-start gap-1.5 text-xs font-semibold text-danger">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+                        {t('invalidOverBudgetDay')}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2 p-3">
                   {!hasSessions ? (
                     <div className="py-2 text-center text-xs text-gray-400 italic flex items-center justify-center gap-1.5">
                       <span>{t('restDayMessage')}</span>
@@ -212,13 +348,13 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
                       return (
                         <label
                           key={sess.id}
-                          className={`min-h-11 p-3 rounded-lg border text-xs flex items-center justify-between gap-3 cursor-pointer transition ${
+                          className={`flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 text-sm transition ${
                             isDone
-                              ? 'bg-gray-50 dark:bg-gray-900/40 border-gray-200 dark:border-gray-800'
-                              : 'bg-white dark:bg-[#181B24] border-gray-200 dark:border-gray-700/80 hover:border-indigo-400'
+                              ? 'border-success/30 bg-success/5'
+                              : 'border-border bg-surface hover:border-primary/60'
                           }`}
                         >
-                          <div className="flex items-center gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
                             <input
                               type="checkbox"
                               checked={isDone}
@@ -227,26 +363,27 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
                                 subject: sess.subject,
                                 topic: sess.topic,
                               })}
-                              className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                              className="h-5 w-5 flex-shrink-0 rounded border-border text-primary focus:ring-primary"
                             />
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-gray-900 dark:text-gray-100">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className={`font-bold ${isDone ? 'text-text-muted line-through' : 'text-text'}`}>
                                   {sess.subject}
                                 </span>
                                 <span
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${badgeColor}`}
+                                  className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${badgeColor}`}
                                 >
                                   {sess.activity}
                                 </span>
                               </div>
-                              <p className="text-gray-600 dark:text-gray-400 mt-0.5">
+                              <p className="mt-0.5 break-words text-xs text-text-muted">
                                 {sess.topic}
                               </p>
                             </div>
                           </div>
 
-                          <div className="text-right flex-shrink-0 font-medium text-gray-500 dark:text-gray-400">
+                          <div className="flex flex-shrink-0 items-center gap-1 text-xs font-semibold text-text-muted">
+                            <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
                             {sess.minutes} min
                           </div>
                         </label>
@@ -262,15 +399,16 @@ export function StudyPlanResult({ plan, planId, language = 'en' }) {
 
       {/* Tips */}
       {plan.tips && plan.tips.length > 0 && (
-        <div className="p-4 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900 space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
+        <div className="space-y-2 rounded-xl border border-primary/20 bg-primary-soft/40 p-4">
+          <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
             {t('studyTips')}
           </h3>
-          <ul className="space-y-1.5 text-xs text-indigo-950 dark:text-indigo-200">
+          <ul className="space-y-2 text-sm text-text">
             {plan.tips.map((tip, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <span className="text-indigo-600 dark:text-indigo-400">•</span>
-                <span>{tip}</span>
+                <span className="mt-1 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                <span className="break-words">{tip}</span>
               </li>
             ))}
           </ul>
@@ -359,6 +497,12 @@ export default function StudyPlanPanel() {
         type: 'plan',
         language,
         title: t('dayStudyPlan', { days: response.data.horizon_days }),
+        request: {
+          subjects: cleanSubjects,
+          daily_hours: Number(dailyHours),
+          start_date: startDate || undefined,
+          language,
+        },
         result: response.data,
       });
       setPlan(response.data);
@@ -372,21 +516,19 @@ export default function StudyPlanPanel() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2">
-          <span>📅</span>
-          <span>{t('plan')}</span>
-        </h2>
-        <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">
-          {t('planDescription')}
-        </p>
-      </div>
+      <header className="flex items-start gap-3">
+        <span className="ss-icon-well h-11 w-11" aria-hidden="true">
+          <CalendarDays className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="ss-title">{t('plan')}</h2>
+          <p className="ss-subtitle mt-1">{t('planDescription')}</p>
+        </div>
+      </header>
 
-      {/* Form Input Card */}
       <form
         onSubmit={handleSubmit}
-        className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] shadow-sm space-y-5"
+        className="ss-panel"
       >
         {/* Subjects list */}
         <div className="space-y-3">
@@ -401,10 +543,10 @@ export default function StudyPlanPanel() {
             {subjects.map((sub, idx) => (
               <div
                 key={idx}
-                className="p-3 sm:p-4 rounded-xl border border-gray-200 dark:border-gray-700/80 bg-[#FAFAF7] dark:bg-[#141720] space-y-3"
+                className="space-y-3 rounded-xl border border-border bg-surface-2 p-4"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                  <span className="ss-badge-primary">
                     {t('subject')} #{idx + 1}
                   </span>
                   {subjects.length > 1 && (
@@ -436,7 +578,7 @@ export default function StudyPlanPanel() {
                       maxLength={80}
                       aria-invalid={sub.name.length > 0 && sub.name.trim().length === 0}
                       onChange={(e) => handleSubjectChange(idx, 'name', e.target.value)}
-                      className="w-full min-h-11 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                      className="ss-input"
                       required
                     />
                   </div>
@@ -455,7 +597,7 @@ export default function StudyPlanPanel() {
                       aria-describedby={getDeadlineError(sub.deadline) ? `subject-deadline-err-${idx}` : undefined}
                       aria-invalid={Boolean(getDeadlineError(sub.deadline))}
                       onChange={(e) => handleSubjectChange(idx, 'deadline', e.target.value)}
-                      className="w-full min-h-11 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                      className="ss-input"
                     />
                     {getDeadlineError(sub.deadline) && (
                       <p id={`subject-deadline-err-${idx}`} className="mt-1 text-[11px] text-red-600 dark:text-red-400 font-medium">
@@ -479,7 +621,7 @@ export default function StudyPlanPanel() {
                     value={sub.topics}
                     maxLength={300}
                     onChange={(e) => handleSubjectChange(idx, 'topics', e.target.value)}
-                    className="w-full min-h-11 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#181B24] text-xs focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                    className="ss-input"
                   />
                 </div>
               </div>
@@ -499,7 +641,7 @@ export default function StudyPlanPanel() {
         </div>
 
         {/* Global Controls: Hours per day & Start Date */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-100 dark:border-gray-800">
+        <div className="grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2">
           <div>
             <label
               htmlFor="plan-daily-hours"
@@ -518,7 +660,7 @@ export default function StudyPlanPanel() {
                 aria-describedby={dailyHoursInvalid ? 'plan-daily-hours-err' : undefined}
                 aria-invalid={dailyHoursInvalid}
                 onChange={(e) => setDailyHours(parseFloat(e.target.value) || 0.5)}
-                className="w-32 min-h-11 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                className="ss-input w-32"
                 required
               />
               <span className="text-xs text-gray-500">{t('hoursPerDay')}</span>
@@ -542,7 +684,7 @@ export default function StudyPlanPanel() {
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="w-full min-h-11 sm:w-48 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="ss-input w-full sm:w-48"
             />
           </div>
         </div>
@@ -551,9 +693,13 @@ export default function StudyPlanPanel() {
         <button
           type="submit"
           disabled={status === 'loading' || !isValid}
-          className="w-full min-h-11 sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:text-gray-700 dark:disabled:text-gray-200 disabled:opacity-100 text-white font-semibold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+          className="ss-btn-primary ss-focus-ring w-full sm:w-auto"
         >
-          <Sparkles className="w-4 h-4" />
+          {status === 'loading' ? (
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" aria-hidden="true" />
+          ) : (
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          )}
           <span>{status === 'loading' ? t('creatingPlan') : t('createPlan')}</span>
         </button>
       </form>
@@ -568,7 +714,13 @@ export default function StudyPlanPanel() {
           <StatusMessage type="error" message={errorMessage} onRetry={handleSubmit} />
         )}
         {status === 'success' && plan && (
-          <StudyPlanResult plan={plan} planId={planEntryId} language={language} />
+          <StudyPlanResult
+            plan={plan}
+            planId={planEntryId}
+            language={language}
+            availableMinutes={Number(dailyHours) * 60}
+            subjects={subjects}
+          />
         )}
         {status === 'idle' && !plan && (
           <StatusMessage

@@ -19,6 +19,9 @@ import {
   ExternalLink,
   X,
   Languages,
+  Search,
+  SlidersHorizontal,
+  Clock3,
 } from 'lucide-react';
 
 const TABS = [
@@ -64,6 +67,9 @@ export default function StudyHistory({ onNavigateToTool }) {
   const [activeTab, setActiveTab] = useState('all');
   const [viewingItem, setViewingItem] = useState(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dateFilter, setDateFilter] = useState('all');
+  const [deleteItemId, setDeleteItemId] = useState(null);
   const clearCancelRef = useRef(null);
   const detailHeadingRef = useRef(null);
 
@@ -91,10 +97,32 @@ export default function StudyHistory({ onNavigateToTool }) {
     tabs[nextIndex].click();
   };
 
-  const filteredItems =
-    activeTab === 'all'
-      ? history
-      : history.filter((item) => item.type === activeTab);
+  const now = new Date();
+  const filteredItems = history.filter((item) => {
+    if (activeTab !== 'all' && item.type !== activeTab) return false;
+
+    const searchableText = [
+      item.title,
+      item.result?.title,
+      item.result?.topic,
+      item.result?.summary,
+      item.result?.explanation,
+    ].filter(Boolean).join(' ').toLocaleLowerCase();
+    if (searchQuery.trim() && !searchableText.includes(searchQuery.trim().toLocaleLowerCase())) {
+      return false;
+    }
+
+    if (dateFilter === 'all') return true;
+    const created = new Date(item.createdAt);
+    if (!Number.isFinite(created.getTime())) return false;
+    const elapsed = now.getTime() - created.getTime();
+    if (dateFilter === 'today') {
+      return elapsed >= 0 && created.toDateString() === now.toDateString();
+    }
+    if (dateFilter === 'week') return elapsed >= 0 && elapsed <= 7 * 86400000;
+    if (dateFilter === 'month') return elapsed >= 0 && elapsed <= 30 * 86400000;
+    return true;
+  });
 
   const formatDate = (isoString) => {
     try {
@@ -112,19 +140,15 @@ export default function StudyHistory({ onNavigateToTool }) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2">
-            <span>🕘</span>
-            <span>{t('history')}</span>
-          </h2>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">
-            {t('reviewHistory')}
-          </p>
-          <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
-            {t('localDataWarning')}
-          </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="ss-icon-well h-11 w-11" aria-hidden="true">
+            <History className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="ss-title">{t('history')}</h2>
+            <p className="ss-subtitle mt-1">{t('reviewHistory')}</p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -177,11 +201,10 @@ export default function StudyHistory({ onNavigateToTool }) {
             </div>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Stats strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 p-4 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] shadow-sm text-center">
-        <div>
+      <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4 sm:gap-4">
+        <div className="ss-card p-4">
           <span className="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">
             {t('quizzesTaken')}
           </span>
@@ -189,7 +212,7 @@ export default function StudyHistory({ onNavigateToTool }) {
             {stats.quizzesTaken}
           </span>
         </div>
-        <div>
+        <div className="ss-card p-4">
           <span className="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">
             {t('bestScore')}
           </span>
@@ -197,7 +220,7 @@ export default function StudyHistory({ onNavigateToTool }) {
             {stats.bestScore}
           </span>
         </div>
-        <div>
+        <div className="ss-card p-4">
           <span className="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">
             {t('averageScore')}
           </span>
@@ -205,7 +228,7 @@ export default function StudyHistory({ onNavigateToTool }) {
             {stats.avgScore}
           </span>
         </div>
-        <div>
+        <div className="ss-card p-4">
           <span className="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">
             {t('roadmaps')}
           </span>
@@ -217,7 +240,7 @@ export default function StudyHistory({ onNavigateToTool }) {
 
       {/* Viewing Single Item Detail Modal / Section */}
       {viewingItem && (
-        <div className="space-y-3 p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border-2 border-indigo-500/40 dark:border-indigo-500/30 shadow-lg">
+        <div className="ss-card space-y-4 p-4 sm:p-6">
           <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
             <div className="flex items-center gap-2">
               <span
@@ -272,18 +295,60 @@ export default function StudyHistory({ onNavigateToTool }) {
               <AdaptiveQuizSummary summary={viewingItem.result} />
             )}
             {viewingItem.type === 'plan' && viewingItem.result && (
-              <StudyPlanResult plan={viewingItem.result} planId={viewingItem.id} language={viewingItem.language} />
+              <StudyPlanResult
+                plan={viewingItem.result}
+                planId={viewingItem.id}
+                language={viewingItem.language}
+                availableMinutes={
+                  Number.isFinite(Number(viewingItem.request?.daily_hours))
+                    ? Number(viewingItem.request.daily_hours) * 60
+                    : Number.isFinite(Number(viewingItem.result?.daily_hours))
+                    ? Number(viewingItem.result.daily_hours) * 60
+                    : null
+                }
+                subjects={Array.isArray(viewingItem.request?.subjects)
+                  ? viewingItem.request.subjects
+                  : []}
+              />
             )}
           </div>
         </div>
       )}
+
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+        <label className="relative block">
+          <span className="sr-only">{t('searchHistory')}</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder={t('searchHistoryPlaceholder')}
+            className="ss-input pl-10"
+          />
+        </label>
+        <label className="relative block">
+          <span className="sr-only">{t('filterByDate')}</span>
+          <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+          <select
+            value={dateFilter}
+            onChange={(event) => setDateFilter(event.target.value)}
+            className="ss-input pl-10"
+          >
+            <option value="all">{t('anyDate')}</option>
+            <option value="today">{t('today')}</option>
+            <option value="week">{t('pastWeek')}</option>
+            <option value="month">{t('pastMonth')}</option>
+          </select>
+        </label>
+      </div>
 
       {/* Tabs */}
       <div
         role="tablist"
         aria-label={t('history')}
         onKeyDown={handleTabKeyDown}
-        className="flex border-b border-[#E5E3DA] dark:border-[#2C3140] gap-1 overflow-x-auto"
+        className="flex gap-1 overflow-x-auto border-b border-border"
       >
         {TABS.map((tab) => {
           const count =
@@ -324,10 +389,10 @@ export default function StudyHistory({ onNavigateToTool }) {
             return (
               <div
                 key={item.id}
-                className={`p-4 rounded-2xl bg-white dark:bg-[#181B24] border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm hover:shadow-md ${
+                className={`ss-card flex flex-col justify-between gap-3 p-4 transition sm:flex-row sm:items-center ${
                   isViewing
-                    ? 'border-indigo-500 dark:border-indigo-500 ring-2 ring-indigo-500/20'
-                    : 'border-[#E5E3DA] dark:border-[#2C3140]'
+                    ? 'border-primary ring-2 ring-primary/20'
+                    : ''
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -379,10 +444,7 @@ export default function StudyHistory({ onNavigateToTool }) {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      removeEntry(item.id);
-                      if (viewingItem?.id === item.id) setViewingItem(null);
-                    }}
+                    onClick={() => setDeleteItemId(item.id)}
                     className="min-h-11 min-w-11 flex items-center justify-center p-1.5 rounded-xl text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24]"
                     title={t('deleteItem')}
                     aria-label={t('deleteItem')}
@@ -390,6 +452,25 @@ export default function StudyHistory({ onNavigateToTool }) {
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+                {deleteItemId === item.id && (
+                  <div role="alertdialog" aria-label={t('deleteItemConfirm')} className="flex w-full flex-wrap items-center justify-end gap-2 rounded-xl border border-danger/30 bg-danger/5 p-2 sm:basis-full">
+                    <span className="mr-auto text-xs font-semibold text-danger">{t('deleteItemConfirm')}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        removeEntry(item.id);
+                        if (viewingItem?.id === item.id) setViewingItem(null);
+                        setDeleteItemId(null);
+                      }}
+                      className="ss-btn-danger ss-focus-ring"
+                    >
+                      {t('deleteYes')}
+                    </button>
+                    <button type="button" onClick={() => setDeleteItemId(null)} className="ss-btn-secondary ss-focus-ring">
+                      {t('cancel')}
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
