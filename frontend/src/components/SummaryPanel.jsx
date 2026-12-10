@@ -3,7 +3,15 @@ import { useSettings } from '../context/SettingsContext';
 import { useStudyHistory } from '../hooks/useStudyHistory';
 import { summarizeNotes } from '../services/api';
 import StatusMessage, { HistoryStorageNotice } from './StatusMessage';
-import { FileText, Copy, Check, ArrowRight, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  FileText,
+  Sparkles,
+  Tags,
+} from 'lucide-react';
 
 function handleRadioGroupKeyDown(event) {
   const movement = {
@@ -24,7 +32,7 @@ function handleRadioGroupKeyDown(event) {
   radios[nextIndex].click();
 }
 
-export function SummaryResult({ result, onQuizMe, language = 'en' }) {
+export function SummaryResult({ result, onQuizMe, language = 'en', saved = false }) {
   const { t } = useSettings();
   const [copied, setCopied] = useState(false);
   const headingRef = useRef(null);
@@ -35,11 +43,16 @@ export function SummaryResult({ result, onQuizMe, language = 'en' }) {
 
   const handleCopy = async () => {
     try {
-      const termsText =
-        result.key_terms && result.key_terms.length > 0
-          ? `\n\nKey Terms:\n${result.key_terms.map(t => `${t.term}: ${t.meaning}`).join('\n')}`
-          : '';
-      const text = `Summary:\n${result.summary}\n\nKey Points:\n${result.key_points.map(p => `- ${p}`).join('\n')}${termsText}`;
+      const termsText = result.key_terms?.length > 0
+        ? `${t('keyVocabulary')}:\n${result.key_terms.map(({ term, meaning }) => `${term}: ${meaning}`).join('\n')}`
+        : '';
+      const text = [
+        `${t('notesSummary')}:\n${result.summary}`,
+        `${t('corePoints')}:\n${result.key_points.map((point) => `- ${point}`).join('\n')}`,
+        termsText,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -51,20 +64,20 @@ export function SummaryResult({ result, onQuizMe, language = 'en' }) {
   return (
     <article
       lang={language || result?.language || 'en'}
-      className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] shadow-sm space-y-6 transition-all"
+      className="ss-card min-w-0 space-y-6 p-4 sm:p-6"
       aria-labelledby="summary-result-title"
     >
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4 border-b border-gray-100 dark:border-gray-800 pb-4">
+      <header className="flex min-w-0 items-start justify-between gap-3 border-b border-border pb-4">
         <div className="min-w-0">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block mb-1">
+          <span className="ss-badge-primary mb-2 inline-flex items-center gap-1.5">
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
             {t('summaryType')}
           </span>
           <h2
             id="summary-result-title"
             ref={headingRef}
             tabIndex={-1}
-            className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 outline-none"
+            className="break-words text-xl font-bold tracking-tight text-text outline-none sm:text-2xl"
           >
             {t('notesSummary')}
           </h2>
@@ -73,87 +86,85 @@ export function SummaryResult({ result, onQuizMe, language = 'en' }) {
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex min-h-11 min-w-11 flex-shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition"
-          aria-label="Copy summary to clipboard"
+          className="ss-btn-secondary ss-focus-ring min-w-11 flex-shrink-0 px-3 text-xs"
+          aria-label={`${t('copy')} ${t('notesSummary')}`}
         >
           {copied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-              <span className="text-emerald-700 dark:text-emerald-400">{t('copied')}</span>
+              <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+              <span>{t('copied')}</span>
             </>
           ) : (
             <>
-              <Copy className="w-3.5 h-3.5" />
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('copy')}</span>
             </>
           )}
         </button>
-      </div>
+      </header>
 
-      {/* Summary paragraph */}
-      <div className="text-sm leading-relaxed text-gray-800 dark:text-gray-200 bg-[#FAFAF7] dark:bg-[#141720] p-4 rounded-xl border border-[#E5E3DA] dark:border-[#2C3140]">
-        <p>{result.summary}</p>
-      </div>
+      <section className="space-y-2 rounded-xl border border-primary/20 bg-primary-soft/50 p-4" aria-labelledby="summary-result-overview">
+        <h3 id="summary-result-overview" className="ss-eyebrow">{t('notesSummary')}</h3>
+        <p className="text-sm leading-relaxed text-text">{result.summary}</p>
+      </section>
 
-      {/* Key points list */}
       {result.key_points && result.key_points.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+        <section className="space-y-3" aria-labelledby="summary-result-points">
+          <h3 id="summary-result-points" className="ss-eyebrow">
             {t('corePoints')}
           </h3>
-          <ul className="space-y-1.5 text-xs sm:text-sm text-gray-700 dark:text-gray-300">
-            {result.key_points.map((pt, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span className="text-indigo-600 dark:text-indigo-400 mt-1">•</span>
-                <span>{pt}</span>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {result.key_points.map((point, index) => (
+              <li key={index} className="flex min-w-0 items-start gap-2.5 rounded-xl border border-border bg-surface-2/60 p-3 text-sm leading-relaxed text-text">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary" aria-hidden="true" />
+                <span>{point}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
-      {/* Key terms definition list */}
       {result.key_terms && result.key_terms.length > 0 && (
-        <div className="space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+        <section className="space-y-3" aria-labelledby="summary-result-terms">
+          <h3 id="summary-result-terms" className="flex items-center gap-2 ss-eyebrow">
+            <Tags className="h-4 w-4" aria-hidden="true" />
             {t('keyVocabulary')}
           </h3>
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {result.key_terms.map((t, idx) => (
-              <div
-                key={idx}
-                className="p-3 rounded-xl bg-[#F1F0EA] dark:bg-[#20242F] border border-[#E5E3DA] dark:border-[#2C3140] space-y-1"
-              >
-                <dt className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                  {t.term}
-                </dt>
-                <dd className="text-xs text-gray-600 dark:text-gray-400 leading-snug">
-                  {t.meaning}
-                </dd>
+          <dl className="grid min-w-0 gap-2.5 sm:grid-cols-2">
+            {result.key_terms.map(({ term, meaning }, index) => (
+              <div key={`${term}-${index}`} className="min-w-0 space-y-1 rounded-xl border border-border bg-surface-2/60 p-3">
+                <dt className="break-words text-sm font-semibold text-text">{term}</dt>
+                <dd className="break-words text-sm leading-relaxed text-text-muted">{meaning}</dd>
               </div>
             ))}
           </dl>
-        </div>
+        </section>
       )}
 
-      {/* Action Row */}
-      {onQuizMe && (
-        <div className="pt-2 flex justify-end">
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        {saved ? (
+          <span className="inline-flex min-h-11 items-center gap-2 text-xs font-medium text-success" role="status">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            {t('savedToHistory')}
+          </span>
+        ) : <span aria-hidden="true" />}
+        {onQuizMe && (
           <button
+            type="button"
             onClick={() => onQuizMe(result.summary)}
-            className="inline-flex min-h-11 items-center gap-1.5 px-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+            className="ss-btn-ghost ss-focus-ring px-2 text-xs text-primary"
           >
             <span>{t('quizFromSummary')}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
-        </div>
-      )}
+        )}
+      </footer>
     </article>
   );
 }
 
 export default function SummaryPanel({ onQuizMe }) {
-  const { language, t, formatError } = useSettings();
+  const { language, setLanguage, t, formatError } = useSettings();
   const { addEntry, storageWarning } = useStudyHistory();
   const [notes, setNotes] = useState('');
   const [length, setLength] = useState('short'); // short | medium
@@ -196,29 +207,37 @@ export default function SummaryPanel({ onQuizMe }) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2">
-          <span>📝</span>
-          <span>{t('summary')}</span>
-        </h2>
-        <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">
-          {t('summarizeDescription')}
-        </p>
-      </div>
+      <header className="flex items-start gap-3">
+        <span className="ss-icon-well h-11 w-11 rounded-xl" aria-hidden="true">
+          <FileText className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="ss-title">{t('summary')}</h2>
+          <p className="ss-subtitle mt-1">{t('summarizeDescription')}</p>
+        </div>
+      </header>
 
-      {/* Input Form Card */}
       <form
         onSubmit={handleSubmit}
-        className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] shadow-sm space-y-4"
+        className="ss-panel"
       >
-        <div className="space-y-1.5">
-          <label
-            htmlFor="summary-notes-input"
-            className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400"
-          >
-            {t('studyNotes')}
-          </label>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="summary-notes-input" className="ss-label mb-0">
+              {t('studyNotes')}
+            </label>
+            <span
+              className={`text-xs tabular-nums ${
+                isTooLong
+                  ? 'font-bold text-danger'
+                  : charCount > 7200
+                  ? 'font-semibold text-accent'
+                  : 'text-text-muted'
+              }`}
+            >
+              {charCount} / 8000
+            </span>
+          </div>
           <textarea
             id="summary-notes-input"
             value={notes}
@@ -227,85 +246,105 @@ export default function SummaryPanel({ onQuizMe }) {
             aria-describedby={isTooLong ? 'summary-notes-hint summary-notes-error' : 'summary-notes-hint'}
             aria-invalid={isTooShort || isTooLong}
             placeholder={t('notesPlaceholder')}
-            className={`w-full px-3.5 py-2.5 rounded-xl border bg-transparent text-sm focus:outline-none focus:ring-2 transition ${
+            className={`ss-input min-h-60 resize-y leading-relaxed ${
               isTooLong
-                ? 'border-red-500 focus:ring-red-500'
-                : 'border-gray-200 dark:border-gray-700 focus:ring-indigo-600 dark:focus:ring-indigo-400'
+                ? 'border-danger focus:border-danger focus:ring-danger'
+                : ''
             }`}
             required
           />
 
-          <div id="summary-notes-hint" className="flex justify-between items-center text-[11px]">
-            <span className={isTooShort ? 'text-amber-700 dark:text-amber-400 font-semibold' : isTooLong ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-gray-400'}>
-              {isTooShort ? t('needs50') : isTooLong ? t('over8000') : t('charRange')}
-            </span>
-            <span
-              className={
-                isTooLong
-                  ? 'text-red-600 dark:text-red-400 font-bold'
-                  : charCount > 7200
-                  ? 'text-amber-700 dark:text-amber-400 font-semibold'
-                  : 'text-gray-400'
-              }
-            >
-              {charCount} / 8000
-            </span>
-          </div>
+          <p
+            id="summary-notes-hint"
+            className={`text-xs ${
+              isTooShort
+                ? 'font-semibold text-accent'
+                : isTooLong
+                ? 'font-semibold text-danger'
+                : 'text-text-muted'
+            }`}
+          >
+            {isTooShort ? t('needs50') : isTooLong ? t('over8000') : t('charRange')}
+          </p>
 
           {isTooLong && (
-            <p id="summary-notes-error" className="text-xs text-red-600 dark:text-red-400 font-medium">
+            <p id="summary-notes-error" className="text-xs font-medium text-danger">
               {t('shortenNotes')}
             </p>
           )}
         </div>
 
-        {/* Summary Length Control */}
-        <div className="space-y-1.5">
-          <span className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400">
-            {t('summaryDepth')}
-          </span>
-          <div
-            className="grid grid-cols-2 gap-1 p-1 max-w-sm rounded-xl bg-[#F1F0EA] dark:bg-[#20242F] border border-[#E5E3DA] dark:border-[#2C3140]"
-            role="radiogroup"
-            aria-label={t('summaryDepth')}
-            onKeyDown={handleRadioGroupKeyDown}
-          >
-            {[
-              { id: 'short', label: t('shortRecap'), desc: '3-4 sentences' },
-              { id: 'medium', label: t('mediumDetailed'), desc: '1-2 paragraphs' },
-            ].map((len) => (
-              <button
-                type="button"
-                key={len.id}
-                role="radio"
-                aria-checked={length === len.id}
-                tabIndex={length === len.id ? 0 : -1}
-                onClick={() => setLength(len.id)}
-                className={`min-h-11 min-w-11 py-2 px-2 rounded-lg text-xs font-medium text-center transition ${
-                  length === len.id
-                    ? 'bg-white dark:bg-[#181B24] text-indigo-600 dark:text-indigo-400 shadow-sm font-semibold'
-                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                }`}
-              >
-                <div>{len.label}</div>
-              </button>
-            ))}
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="ss-label">{t('summaryDepth')}</legend>
+            <div
+              className="ss-segmented grid-cols-2"
+              role="radiogroup"
+              aria-label={t('summaryDepth')}
+              onKeyDown={handleRadioGroupKeyDown}
+            >
+              {[
+                { id: 'short', label: t('shortRecap') },
+                { id: 'medium', label: t('mediumDetailed') },
+              ].map((option) => (
+                <button
+                  type="button"
+                  key={option.id}
+                  role="radio"
+                  aria-checked={length === option.id}
+                  tabIndex={length === option.id ? 0 : -1}
+                  onClick={() => setLength(option.id)}
+                  className="ss-segmented-item ss-focus-ring px-2 text-[11px] sm:text-xs"
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="ss-label">{t('outputLanguage')}</legend>
+            <div
+              className="ss-segmented grid-cols-2"
+              role="radiogroup"
+              aria-label={t('outputLanguage')}
+              onKeyDown={handleRadioGroupKeyDown}
+            >
+              {[
+                { id: 'en', label: 'English' },
+                { id: 'hi', label: 'हिंदी' },
+              ].map((option) => (
+                <button
+                  type="button"
+                  key={option.id}
+                  role="radio"
+                  aria-checked={language === option.id}
+                  tabIndex={language === option.id ? 0 : -1}
+                  onClick={() => setLanguage(option.id)}
+                  className="ss-segmented-item ss-focus-ring"
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
         </div>
 
-        {/* Submit Button */}
         <button
           type="submit"
           disabled={status === 'loading' || !isValid}
-          className="w-full min-h-11 sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:text-gray-700 dark:disabled:text-gray-200 disabled:opacity-100 text-white font-semibold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+          className="ss-btn-primary ss-focus-ring w-full sm:w-auto"
         >
-          <Sparkles className="w-4 h-4" />
+          {status === 'loading' ? (
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" aria-hidden="true" />
+          ) : (
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          )}
           <span>{status === 'loading' ? t('summarizing') : t('summarize')}</span>
         </button>
       </form>
 
-      {/* Results / Status Area */}
-      <div className="pt-2">
+      <section className="space-y-3" aria-label={t('notesSummary')}>
         <div className="sr-only" aria-live="polite">
           {status === 'success' && result ? t('summaryReady') : ''}
         </div>
@@ -314,13 +353,18 @@ export default function SummaryPanel({ onQuizMe }) {
           <StatusMessage type="error" message={errorMessage} onRetry={handleSubmit} />
         )}
         {status === 'success' && result && (
-          <SummaryResult result={result} onQuizMe={onQuizMe} language={language} />
+          <SummaryResult
+            result={result}
+            onQuizMe={onQuizMe}
+            language={language}
+            saved={!storageWarning}
+          />
         )}
         {status === 'idle' && !result && (
           <StatusMessage type="empty" message={t('pasteNotes')} />
         )}
         {status === 'success' && <HistoryStorageNotice warning={storageWarning} />}
-      </div>
+      </section>
     </div>
   );
 }
