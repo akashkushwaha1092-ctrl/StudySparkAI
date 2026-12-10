@@ -3,7 +3,15 @@ import { useSettings } from '../context/SettingsContext';
 import { useStudyHistory } from '../hooks/useStudyHistory';
 import { explainTopic } from '../services/api';
 import StatusMessage, { HistoryStorageNotice } from './StatusMessage';
-import { Sparkles, Copy, Check, ArrowRight } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Copy,
+  Lightbulb,
+  Sparkles,
+} from 'lucide-react';
 
 const EXAMPLE_CHIPS = ["Photosynthesis", "Newton's third law", "Ohm's law"];
 
@@ -26,7 +34,7 @@ function handleRadioGroupKeyDown(event) {
   radios[nextIndex].click();
 }
 
-export function ExplainResult({ result, onQuizMe, language = 'en' }) {
+export function ExplainResult({ result, onQuizMe, language = 'en', saved = false }) {
   const { t } = useSettings();
   const [copied, setCopied] = useState(false);
   const headingRef = useRef(null);
@@ -37,7 +45,16 @@ export function ExplainResult({ result, onQuizMe, language = 'en' }) {
 
   const handleCopy = async () => {
     try {
-      const text = `${result.title}\n\n${result.explanation}\n\nExample:\n${result.example}\n\nKey Points:\n${result.key_points.map(p => `- ${p}`).join('\n')}\n\nQuick Recap:\n${result.quick_recap}`;
+      const text = [
+        result.title,
+        result.explanation,
+        result.example && `${t('realLifeExample')}:\n${result.example}`,
+        result.key_points?.length > 0 &&
+          `${t('keyTakeaways')}:\n${result.key_points.map((point) => `- ${point}`).join('\n')}`,
+        result.quick_recap && `${t('oneLine')}\n${result.quick_recap}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -51,20 +68,20 @@ export function ExplainResult({ result, onQuizMe, language = 'en' }) {
   return (
     <article
       lang={language || result?.language || 'en'}
-      className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] shadow-sm space-y-6 transition-all"
+      className="ss-card min-w-0 space-y-6 p-4 sm:p-6"
       aria-labelledby="explain-result-title"
     >
-      {/* Header & Title */}
-      <div className="flex items-start justify-between gap-4 border-b border-gray-100 dark:border-gray-800 pb-4">
+      <header className="flex min-w-0 items-start justify-between gap-3 border-b border-border pb-4">
         <div className="min-w-0">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block mb-1">
+          <span className="ss-badge-primary mb-2 inline-flex items-center gap-1.5">
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
             {t('explanation')}
           </span>
           <h2
             id="explain-result-title"
             ref={headingRef}
             tabIndex={-1}
-            className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 outline-none"
+            className="break-words text-xl font-bold tracking-tight text-text outline-none sm:text-2xl"
           >
             {result.title}
           </h2>
@@ -73,71 +90,78 @@ export function ExplainResult({ result, onQuizMe, language = 'en' }) {
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex min-h-11 min-w-11 flex-shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition"
-          aria-label="Copy explanation to clipboard"
+          className="ss-btn-secondary ss-focus-ring min-w-11 flex-shrink-0 px-3 text-xs"
+          aria-label={`${t('copy')} ${t('explanation')}`}
         >
           {copied ? (
             <>
-              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-              <span className="text-emerald-700 dark:text-emerald-400">{t('copied')}</span>
+              <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+              <span>{t('copied')}</span>
             </>
           ) : (
             <>
-              <Copy className="w-3.5 h-3.5" />
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('copy')}</span>
             </>
           )}
         </button>
-      </div>
+      </header>
 
-      {/* Explanation Paragraphs */}
-      <div className="space-y-3 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
-        {paragraphs.map((p, idx) => (
-          <p key={idx}>{p}</p>
-        ))}
-      </div>
-
-      {/* Worked / Real-life Example Card */}
-      {result.example && (
-        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-950 dark:text-amber-200 space-y-1">
-          <div className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-            <span>💡 {t('realLifeExample')}</span>
-          </div>
-          <p className="text-xs sm:text-sm leading-relaxed">{result.example}</p>
+      <section className="space-y-3" aria-labelledby="explain-result-body">
+        <h3 id="explain-result-body" className="ss-eyebrow">{t('explanation')}</h3>
+        <div className="space-y-3 text-sm leading-relaxed text-text">
+          {paragraphs.map((paragraph, index) => (
+            <p key={index}>{paragraph}</p>
+          ))}
         </div>
+      </section>
+
+      {result.example && (
+        <section
+          className="space-y-2 rounded-xl border border-accent/25 bg-accent/10 p-4 text-text"
+          aria-labelledby="explain-result-example"
+        >
+          <h3 id="explain-result-example" className="flex items-center gap-2 text-sm font-semibold">
+            <Lightbulb className="h-4 w-4 flex-shrink-0 text-accent" aria-hidden="true" />
+            {t('realLifeExample')}
+          </h3>
+          <p className="text-sm leading-relaxed">{result.example}</p>
+        </section>
       )}
 
-      {/* Key Points Bullet List */}
       {result.key_points && result.key_points.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+        <section className="space-y-3" aria-labelledby="explain-result-points">
+          <h3 id="explain-result-points" className="ss-eyebrow">
             {t('keyTakeaways')}
           </h3>
-          <ul className="space-y-1.5 text-xs sm:text-sm text-gray-700 dark:text-gray-300">
-            {result.key_points.map((pt, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span className="text-indigo-600 dark:text-indigo-400 mt-1">•</span>
-                <span>{pt}</span>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {result.key_points.map((point, index) => (
+              <li key={index} className="flex min-w-0 items-start gap-2.5 rounded-xl border border-border bg-surface-2/60 p-3 text-sm leading-relaxed text-text">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-primary" aria-hidden="true" />
+                <span>{point}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
-      {/* Quick Recap Strip */}
       {result.quick_recap && (
-        <div className="p-3 rounded-xl bg-[#F1F0EA] dark:bg-[#20242F] border border-[#E5E3DA] dark:border-[#2C3140] flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
-          <span className="font-bold text-indigo-600 dark:text-indigo-400 flex-shrink-0">
-            {t('oneLine')}
-          </span>
-          <span className="italic">{result.quick_recap}</span>
-        </div>
+        <section className="rounded-xl border border-primary/20 bg-primary-soft/60 p-4" aria-labelledby="explain-result-recap">
+          <h3 id="explain-result-recap" className="ss-eyebrow">{t('oneLine')}</h3>
+          <p className="mt-1 text-sm font-medium leading-relaxed text-text">{result.quick_recap}</p>
+        </section>
       )}
 
-      {/* Action Row */}
-      {onQuizMe && (
-        <div className="pt-2 flex justify-end">
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        {saved ? (
+          <span className="inline-flex min-h-11 items-center gap-2 text-xs font-medium text-success" role="status">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            {t('savedToHistory')}
+          </span>
+        ) : <span aria-hidden="true" />}
+        {onQuizMe && (
           <button
+            type="button"
             onClick={() =>
               onQuizMe(
                 [
@@ -152,19 +176,19 @@ export function ExplainResult({ result, onQuizMe, language = 'en' }) {
                   .slice(0, 6000)
               )
             }
-            className="inline-flex min-h-11 items-center gap-1.5 px-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+            className="ss-btn-ghost ss-focus-ring px-2 text-xs text-primary"
           >
             <span>{t('quizOnTopic')}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
-        </div>
-      )}
+        )}
+      </footer>
     </article>
   );
 }
 
 export default function ExplainPanel({ onQuizMe, initialTopic = '' }) {
-  const { language, t, formatError } = useSettings();
+  const { language, setLanguage, t, formatError } = useSettings();
   const { addEntry, storageWarning } = useStudyHistory();
   const [topic, setTopic] = useState(initialTopic);
   const [level, setLevel] = useState('beginner'); // beginner | intermediate | advanced
@@ -206,104 +230,129 @@ export default function ExplainPanel({ onQuizMe, initialTopic = '' }) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100 flex items-center gap-2">
-          <span>💡</span>
-          <span>{t('explain')}</span>
-        </h2>
-        <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">
+      <header className="flex items-start gap-3">
+        <span className="ss-icon-well h-11 w-11 rounded-xl" aria-hidden="true">
+          <BookOpen className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="ss-title">{t('explain')}</h2>
+          <p className="ss-subtitle mt-1">
           {t('explainDescription')}
-        </p>
-      </div>
+          </p>
+        </div>
+      </header>
 
-      {/* Form Input Card */}
       <form
         onSubmit={handleSubmit}
-        className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] shadow-sm space-y-4"
+        className="ss-panel"
       >
-        <div className="space-y-1.5">
-          <label
-            htmlFor="explain-topic-input"
-            className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400"
-          >
-            {t('topicOrConcept')}
-          </label>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="explain-topic-input" className="ss-label mb-0">
+              {t('topicOrConcept')}
+            </label>
+            <span
+              className={`text-xs tabular-nums ${
+                topic.length > 450 ? 'font-semibold text-accent' : 'text-text-muted'
+              }`}
+            >
+              {topic.length} / 500
+            </span>
+          </div>
           <textarea
             id="explain-topic-input"
             value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            rows={2}
+            onChange={(event) => setTopic(event.target.value)}
+            rows={3}
             maxLength={500}
             aria-describedby="explain-topic-hint"
             aria-invalid={topic.length > 0 && topic.trim().length < 3}
             placeholder={t('topicPlaceholder')}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:focus:ring-indigo-400 transition"
+            className="ss-input min-h-28 resize-y leading-relaxed"
             required
           />
-          <div id="explain-topic-hint" className="flex justify-between items-center text-[11px] text-gray-400">
-            <span>{t('minimum3')}</span>
-            <span className={topic.length > 450 ? 'text-amber-700 dark:text-amber-400 font-semibold' : ''}>
-              {topic.length} / 500
-            </span>
-          </div>
+          <p id="explain-topic-hint" className="ss-helper">{t('minimum3')}</p>
         </div>
 
-        {/* Level Segmented Control */}
-        <div className="space-y-1.5">
-          <span className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400">
-            {t('studentLevel')}
-          </span>
-          <div
-            className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F1F0EA] dark:bg-[#20242F] border border-[#E5E3DA] dark:border-[#2C3140]"
-            role="radiogroup"
-            aria-label={t('studentLevel')}
-            onKeyDown={handleRadioGroupKeyDown}
-          >
-            {[
-              { id: 'beginner', label: t('beginner'), desc: 'Simple analogies' },
-              { id: 'intermediate', label: t('intermediate'), desc: 'School basics' },
-              { id: 'advanced', label: t('advanced'), desc: 'Deep terminology' },
-            ].map((lvl) => (
-              <button
-                type="button"
-                key={lvl.id}
-                role="radio"
-                aria-checked={level === lvl.id}
-                tabIndex={level === lvl.id ? 0 : -1}
-                onClick={() => setLevel(lvl.id)}
-                className={`min-h-11 min-w-11 py-2 px-2 rounded-lg text-xs font-medium text-center transition ${
-                  level === lvl.id
-                    ? 'bg-white dark:bg-[#181B24] text-indigo-600 dark:text-indigo-400 shadow-sm font-semibold'
-                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                }`}
-              >
-                <div>{lvl.label}</div>
-              </button>
-            ))}
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="ss-label">{t('studentLevel')}</legend>
+            <div
+              className="ss-segmented grid-cols-3"
+              role="radiogroup"
+              aria-label={t('studentLevel')}
+              onKeyDown={handleRadioGroupKeyDown}
+            >
+              {[
+                { id: 'beginner', label: t('beginner') },
+                { id: 'intermediate', label: t('intermediate') },
+                { id: 'advanced', label: t('advanced') },
+              ].map((option) => (
+                <button
+                  type="button"
+                  key={option.id}
+                  role="radio"
+                  aria-checked={level === option.id}
+                  tabIndex={level === option.id ? 0 : -1}
+                  onClick={() => setLevel(option.id)}
+                  className="ss-segmented-item ss-focus-ring px-1 text-[11px] sm:px-2 sm:text-xs"
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="ss-label">{t('outputLanguage')}</legend>
+            <div
+              className="ss-segmented grid-cols-2"
+              role="radiogroup"
+              aria-label={t('outputLanguage')}
+              onKeyDown={handleRadioGroupKeyDown}
+            >
+              {[
+                { id: 'en', label: 'English' },
+                { id: 'hi', label: 'हिंदी' },
+              ].map((option) => (
+                <button
+                  type="button"
+                  key={option.id}
+                  role="radio"
+                  aria-checked={language === option.id}
+                  tabIndex={language === option.id ? 0 : -1}
+                  onClick={() => setLanguage(option.id)}
+                  className="ss-segmented-item ss-focus-ring"
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
         </div>
 
-        {/* Submit Button */}
         <button
           type="submit"
           disabled={status === 'loading' || topic.trim().length < 3}
-          className="w-full min-h-11 sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:text-gray-700 dark:disabled:text-gray-200 disabled:opacity-100 text-white font-semibold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+          className="ss-btn-primary ss-focus-ring w-full sm:w-auto"
         >
-          <Sparkles className="w-4 h-4" />
+          {status === 'loading' ? (
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" aria-hidden="true" />
+          ) : (
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          )}
           <span>{status === 'loading' ? t('explaining') : t('explainIt')}</span>
         </button>
 
-        {/* Example chips if idle & empty */}
         {status === 'idle' && !result && (
-          <div className="pt-2 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-gray-400">{t('tryExample')}</span>
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <span className="ss-helper mr-1">{t('tryExample')}</span>
             {EXAMPLE_CHIPS.map((chip) => (
               <button
                 key={chip}
                 type="button"
                 onClick={() => handleChipClick(chip)}
-                className="min-h-11 px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-400 text-gray-600 dark:text-gray-300 transition"
+                className="ss-chip ss-focus-ring min-h-10"
               >
                 {chip}
               </button>
@@ -312,8 +361,7 @@ export default function ExplainPanel({ onQuizMe, initialTopic = '' }) {
         )}
       </form>
 
-      {/* Results / Status Area */}
-      <div className="pt-2">
+      <section className="space-y-3" aria-label={t('explanation')}>
         <div className="sr-only" aria-live="polite">
           {status === 'success' && result ? `${t('explanationReady')}: ${result.title}` : ''}
         </div>
@@ -322,13 +370,18 @@ export default function ExplainPanel({ onQuizMe, initialTopic = '' }) {
           <StatusMessage type="error" message={errorMessage} onRetry={handleSubmit} />
         )}
         {status === 'success' && result && (
-          <ExplainResult result={result} onQuizMe={onQuizMe} language={language} />
+          <ExplainResult
+            result={result}
+            onQuizMe={onQuizMe}
+            language={language}
+            saved={!storageWarning}
+          />
         )}
         {status === 'idle' && !result && (
           <StatusMessage type="empty" message={t('enterTopic')} />
         )}
         {status === 'success' && <HistoryStorageNotice warning={storageWarning} />}
-      </div>
+      </section>
     </div>
   );
 }
