@@ -19,9 +19,9 @@
 | 640–1023 px | Collapsible sidebar (drawer from a menu button) + header + main |
 | < 640 px | Header + main + **bottom tab bar** with 4 tools; History in the header menu |
 
-**Header:** logo "StudySpark AI ⚡" with the tagline "Learn Smarter, Not Harder. 📚" (hidden below 640 px), language toggle `EN | हिं`, theme toggle (sun/moon), backend status dot (green / amber / red, with tooltip text).
+**Header:** StudySpark AI brand mark + wordmark with the tagline "Learn Smarter, Not Harder." (hidden below 640 px), mobile nav toggle, optional desktop collapse control, language toggle `EN | हिं`, theme toggle (sun/moon), backend status dot (green / amber / red, with tooltip text).
 
-**Sidebar items:** 💡 Explain a Topic · 📝 Summarize Notes · 🎯 Generate Quiz · 📅 Study Plan · 🕘 History. Active item has a filled background and a left accent bar.
+**Sidebar items:** Overview · Explain Topic · Summarize Notes · Quiz Generator · Adaptive Quiz · Study Planner · Study History · Settings. Active item uses a filled soft-primary background and a left accent bar. Desktop sidebar may collapse to icon-only; below `lg` it is a drawer with backdrop and Escape-to-close. Mobile bottom tabs keep the four primary tools (Explain, Summarize, Quiz, Plan); History/Adaptive/Settings remain reachable from the drawer.
 
 **Footer (small, muted):** "AI can be wrong — verify important facts. Don't enter personal or sensitive information."
 

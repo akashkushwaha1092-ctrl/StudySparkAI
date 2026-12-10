@@ -13,6 +13,7 @@ function AppContent() {
   const { seedDemoData } = useStudyHistory();
   const [activeTool, setActiveTool] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [health, setHealth] = useState(null);
   const [loadingHealth, setLoadingHealth] = useState(true);
 
@@ -43,6 +44,8 @@ function AppContent() {
     }
   }, [seedDemoData]);
 
+  const mainPadClass = sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-sidebar';
+
   return (
     <div className="ss-shell flex flex-col">
       <a
@@ -52,27 +55,31 @@ function AppContent() {
         {t('skipToContent')}
       </a>
 
-      {/* Top Header */}
       <Header
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
         health={health}
         loadingHealth={loadingHealth}
         onRefreshHealth={fetchHealth}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebarCollapse={() => setSidebarCollapsed((value) => !value)}
       />
 
-      <div className="flex-1 flex max-w-shell w-full mx-auto">
-        {/* Left Sidebar */}
+      <div className="mx-auto flex w-full max-w-shell flex-1">
         <Sidebar
           activeTool={activeTool}
           onSelectTool={setActiveTool}
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
+          collapsed={sidebarCollapsed}
         />
 
-        {/* Main Content Area */}
-        <main id="main-content" tabIndex={-1} className="flex-1 lg:pl-sidebar min-w-0 pb-20 sm:pb-12 outline-none">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className={`min-w-0 flex-1 pb-20 outline-none transition-[padding] duration-200 sm:pb-12 ${mainPadClass}`}
+        >
+          <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
             <Home
               activeTool={activeTool}
               setActiveTool={setActiveTool}
@@ -81,15 +88,13 @@ function AppContent() {
               onRefreshHealth={fetchHealth}
             />
 
-            {/* Footer */}
-            <footer className="mt-12 pt-6 border-t border-border text-center text-xs text-text-muted">
+            <footer className="mt-12 border-t border-border pt-6 text-center text-xs text-text-muted">
               {t('safetyFooter')}
             </footer>
           </div>
         </main>
       </div>
 
-      {/* Mobile Bottom Tab Bar */}
       <BottomTabBar activeTool={activeTool} onSelectTool={setActiveTool} />
     </div>
   );

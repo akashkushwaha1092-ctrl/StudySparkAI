@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
+import { useStudyHistory } from '../hooks/useStudyHistory';
 import ExplainPanel from '../components/ExplainPanel';
 import SummaryPanel from '../components/SummaryPanel';
 import QuizPanel from '../components/QuizPanel';
+import AdaptiveQuizPanel from '../components/AdaptiveQuizPanel';
 import StudyPlanPanel from '../components/StudyPlanPanel';
 import StudyHistory from './StudyHistory';
 import {
@@ -13,9 +15,434 @@ import {
   Sparkles,
   ArrowRight,
   Cpu,
-  ShieldCheck,
-  Zap,
+  History,
+  Settings,
+  Languages,
+  Moon,
+  Sun,
+  Monitor,
 } from 'lucide-react';
+
+const TYPE_ICONS = {
+  explain: BookOpen,
+  summary: FileText,
+  quiz: CheckCircle2,
+  adaptive: Sparkles,
+  plan: Calendar,
+};
+
+function relativeTime(iso, language) {
+  const timestamp = Date.parse(iso);
+  if (!Number.isFinite(timestamp)) return '';
+  const diffMs = Date.now() - timestamp;
+  const minute = 60 * 1000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  const rtf = new Intl.RelativeTimeFormat(language === 'hi' ? 'hi' : 'en', { numeric: 'auto' });
+  if (diffMs < hour) return rtf.format(-Math.max(1, Math.round(diffMs / minute)), 'minute');
+  if (diffMs < day) return rtf.format(-Math.round(diffMs / hour), 'hour');
+  return rtf.format(-Math.round(diffMs / day), 'day');
+}
+
+function SettingsPanel({ health, loadingHealth, onRefreshHealth }) {
+  const { theme, language, setTheme, setLanguage, t } = useSettings();
+  const isReady = health?.status === 'ok';
+
+  const themeOptions = [
+    { id: 'light', label: t('lightMode'), icon: Sun },
+    { id: 'dark', label: t('darkMode'), icon: Moon },
+    { id: 'system', label: t('systemMode'), icon: Monitor },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="ss-title flex items-center gap-2">
+          <Settings className="h-5 w-5 text-primary" />
+          <span>{t('settings')}</span>
+        </h2>
+        <p className="ss-subtitle mt-1">{t('settingsDescription')}</p>
+      </div>
+
+      <section className="ss-panel space-y-4">
+        <h3 className="ss-eyebrow">{t('appearance')}</h3>
+        <div className="ss-segmented grid-cols-3" role="radiogroup" aria-label={t('appearance')}>
+          {themeOptions.map((option) => {
+            const Icon = option.icon;
+            const active = theme === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                data-active={active}
+                onClick={() => setTheme(option.id)}
+                className={`ss-segmented-item ss-focus-ring inline-flex items-center justify-center gap-1.5 ${
+                  active ? 'bg-surface text-primary font-semibold shadow-sm' : ''
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="ss-panel space-y-4">
+        <h3 className="ss-eyebrow">{t('outputLanguage')}</h3>
+        <div className="ss-segmented grid-cols-2" role="radiogroup" aria-label={t('outputLanguage')}>
+          {[
+            { id: 'en', label: 'English' },
+            { id: 'hi', label: 'हिंदी' },
+          ].map((option) => {
+            const active = language === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                data-active={active}
+                onClick={() => setLanguage(option.id)}
+                className={`ss-segmented-item ss-focus-ring inline-flex items-center justify-center gap-1.5 ${
+                  active ? 'bg-surface text-primary font-semibold shadow-sm' : ''
+                }`}
+              >
+                <Languages className="h-3.5 w-3.5" />
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="ss-helper">{t('localHistoryNote')}</p>
+      </section>
+
+      <section className="ss-panel space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="ss-eyebrow flex items-center gap-1.5">
+            <Cpu className="h-3.5 w-3.5" />
+            {t('aiEngineStatus')}
+          </h3>
+          {onRefreshHealth && (
+            <button
+              type="button"
+              onClick={onRefreshHealth}
+              className="ss-btn-ghost min-h-11 px-2 text-xs text-primary"
+            >
+              {loadingHealth ? t('checking') : t('refresh')}
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="ss-card-muted p-3 text-xs">
+            <span className="ss-helper block">{t('backendApi')}</span>
+            <span className={`font-bold ${isReady ? 'text-success' : 'text-danger'}`}>
+              {isReady ? t('online') : t('engineOffline')}
+            </span>
+          </div>
+          <div className="ss-card-muted p-3 text-xs">
+            <span className="ss-helper block">{t('modelTarget')}</span>
+            <span className="block truncate font-bold" title={health?.model || 'Gemma 4'}>
+              {health?.model || 'gemma-4-26b-a4b-it'}
+            </span>
+          </div>
+          <div className="ss-card-muted p-3 text-xs">
+            <span className="ss-helper block">{t('aiConfigured')}</span>
+            <span className={`font-bold ${health?.ai_configured ? 'text-success' : 'text-accent'}`}>
+              {health?.ai_configured ? t('yesKeySet') : t('noPendingKey')}
+            </span>
+          </div>
+          <div className="ss-card-muted p-3 text-xs">
+            <span className="ss-helper block">{t('specVersion')}</span>
+            <span className="font-bold">{health?.version || '1.0.0'}</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Dashboard({ setActiveTool, health, loadingHealth, onRefreshHealth }) {
+  const { language, t } = useSettings();
+  const { history, stats, planProgress } = useStudyHistory();
+
+  const planProgressStats = useMemo(() => {
+    const latestPlan = history.find((item) => item.type === 'plan');
+    if (!latestPlan?.result?.days) {
+      return { label: t('progressUnavailable'), percent: null };
+    }
+    const sessions = latestPlan.result.days.flatMap((day) => day.sessions || []);
+    if (sessions.length === 0) {
+      return { label: t('progressUnavailable'), percent: null };
+    }
+    const completedMap = planProgress[latestPlan.id] || {};
+    const done = sessions.filter((session) => session.id && completedMap[session.id] === true).length;
+    const percent = Math.round((done / sessions.length) * 100);
+    return {
+      label: t('sessionsDone', { done, total: sessions.length, percent }),
+      percent,
+    };
+  }, [history, planProgress, t]);
+
+  const recentItems = history.slice(0, 5);
+
+  const tools = [
+    {
+      id: 'explain',
+      labelKey: 'explainTopic',
+      descriptionKey: 'toolExplainDescription',
+      icon: BookOpen,
+    },
+    {
+      id: 'summary',
+      labelKey: 'summarizeNotes',
+      descriptionKey: 'toolSummaryDescription',
+      icon: FileText,
+    },
+    {
+      id: 'quiz',
+      labelKey: 'quizGenerator',
+      descriptionKey: 'toolQuizDescription',
+      icon: CheckCircle2,
+    },
+    {
+      id: 'adaptive',
+      labelKey: 'adaptiveQuiz',
+      descriptionKey: 'toolAdaptiveDescription',
+      icon: Sparkles,
+    },
+    {
+      id: 'plan',
+      labelKey: 'studyPlanner',
+      descriptionKey: 'toolPlanDescription',
+      icon: Calendar,
+    },
+  ];
+
+  const statCards = [
+    {
+      id: 'quizzes',
+      label: t('quizzesTaken'),
+      value: String(stats.quizzesTaken),
+    },
+    {
+      id: 'activity',
+      label: t('studyActivity'),
+      value: t('activityItems', { count: history.length }),
+    },
+    {
+      id: 'average',
+      label: t('averageScore'),
+      value: stats.avgScore,
+    },
+    {
+      id: 'progress',
+      label: t('studyProgress'),
+      value:
+        planProgressStats.percent === null
+          ? '—'
+          : `${planProgressStats.percent}%`,
+      hint: planProgressStats.percent === null ? planProgressStats.label : planProgressStats.label,
+    },
+  ];
+
+  return (
+    <div className="space-y-8">
+      <section className="ss-panel relative overflow-hidden">
+        <div className="relative z-10 max-w-2xl space-y-3">
+          <span className="ss-badge-primary inline-flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5" />
+            {t('aiPowered')}
+          </span>
+          <h2 className="text-2xl font-bold tracking-tight text-text sm:text-3xl">
+            {t('welcomeGreeting')}
+          </h2>
+          <p className="ss-subtitle">{t('welcomeSubtitle')}</p>
+          <div className="flex flex-wrap gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => setActiveTool('explain')}
+              className="ss-btn-primary"
+            >
+              <span>{t('startExplain')}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTool('plan')}
+              className="ss-btn-secondary"
+            >
+              {t('buildPlan')}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="ss-eyebrow">{t('studyStats')}</h3>
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {statCards.map((card) => (
+            <div key={card.id} className="ss-card p-4">
+              <p className="ss-helper">{card.label}</p>
+              <p className="mt-1 text-xl font-bold tracking-tight text-text sm:text-2xl">
+                {card.value}
+              </p>
+              {card.hint && card.id === 'progress' && (
+                <p className="mt-1 text-[11px] leading-snug text-text-muted">{card.hint}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="ss-eyebrow">{t('quickActions')}</h3>
+          <span className="text-xs font-semibold text-primary">{t('interactiveFeatures')}</span>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {tools.map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                onClick={() => setActiveTool(tool.id)}
+                className="ss-card group w-full space-y-3 p-5 text-left transition duration-150 hover:border-primary/40"
+              >
+                <div className="ss-icon-well">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h4 className="flex items-center justify-between gap-2 text-base font-bold text-text transition group-hover:text-primary">
+                    <span className="min-w-0 truncate">{t(tool.labelKey)}</span>
+                    <ArrowRight className="h-4 w-4 flex-shrink-0 text-text-muted transition group-hover:translate-x-0.5 group-hover:text-primary" />
+                  </h4>
+                  <p className="mt-1 text-xs leading-relaxed text-text-muted">
+                    {t(tool.descriptionKey)}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="ss-eyebrow">{t('recentActivity')}</h3>
+          <button
+            type="button"
+            onClick={() => setActiveTool('history')}
+            className="ss-btn-ghost min-h-11 px-2 text-xs text-primary"
+          >
+            <History className="h-3.5 w-3.5" />
+            {t('viewAllHistory')}
+          </button>
+        </div>
+
+        {recentItems.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-surface/50 p-8 text-center">
+            <div className="ss-icon-well mx-auto mb-3">
+              <History className="h-5 w-5" />
+            </div>
+            <p className="text-sm font-semibold text-text">{t('readyToLearn')}</p>
+            <p className="ss-helper mx-auto mt-1 max-w-sm">{t('noRecentActivity')}</p>
+          </div>
+        ) : (
+          <ul className="space-y-2">
+            {recentItems.map((item) => {
+              const Icon = TYPE_ICONS[item.type] || History;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTool('history')}
+                    className="ss-card flex w-full items-center gap-3 p-3 text-left transition hover:border-primary/40 sm:p-4"
+                  >
+                    <span className="ss-icon-well-sm">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-text">
+                        {item.title}
+                      </span>
+                      <span className="ss-helper">
+                        {t(
+                          item.type === 'explain'
+                            ? 'explanationType'
+                            : item.type === 'summary'
+                            ? 'summaryType'
+                            : item.type === 'plan'
+                            ? 'planType'
+                            : item.type === 'adaptive'
+                            ? 'adaptiveTab'
+                            : 'quizTab'
+                        )}
+                        {' · '}
+                        {relativeTime(item.createdAt, language)}
+                        {Number.isFinite(item.score) && Number.isFinite(item.total)
+                          ? ` · ${t('historyScore', { score: item.score, total: item.total })}`
+                          : ''}
+                      </span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 flex-shrink-0 text-text-muted" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="ss-card-muted space-y-3 p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3 text-xs font-bold uppercase tracking-wider text-text-muted">
+          <span className="flex items-center gap-1.5">
+            <Cpu className="h-4 w-4 text-primary" />
+            <span>{t('aiEngineStatus')}</span>
+          </span>
+          {onRefreshHealth && (
+            <button
+              type="button"
+              onClick={onRefreshHealth}
+              className="ss-btn-ghost min-h-11 px-2 capitalize text-primary"
+            >
+              {loadingHealth ? t('checking') : t('refresh')}
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+          <div className="ss-card p-3">
+            <span className="ss-helper block">{t('backendApi')}</span>
+            <span className={`font-bold ${health?.status === 'ok' ? 'text-success' : 'text-danger'}`}>
+              {health?.status === 'ok' ? t('online') : t('engineOffline')}
+            </span>
+          </div>
+          <div className="ss-card p-3">
+            <span className="ss-helper block">{t('modelTarget')}</span>
+            <span className="block truncate font-bold" title={health?.model || 'Gemma 4'}>
+              {health?.model || 'gemma-4-26b-a4b-it'}
+            </span>
+          </div>
+          <div className="ss-card p-3">
+            <span className="ss-helper block">{t('aiConfigured')}</span>
+            <span className={`font-bold ${health?.ai_configured ? 'text-success' : 'text-accent'}`}>
+              {health?.ai_configured ? t('yesKeySet') : t('noPendingKey')}
+            </span>
+          </div>
+          <div className="ss-card p-3">
+            <span className="ss-helper block">{t('specVersion')}</span>
+            <span className="font-bold">{health?.version || '1.0.0'}</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
 
 export default function Home({
   activeTool,
@@ -24,7 +451,6 @@ export default function Home({
   loadingHealth,
   onRefreshHealth,
 }) {
-  const { t } = useSettings();
   const [prefilledQuizContent, setPrefilledQuizContent] = useState('');
 
   const handleQuizMe = (content) => {
@@ -52,6 +478,10 @@ export default function Home({
     return <QuizPanel initialContent={prefilledQuizContent} />;
   }
 
+  if (activeTool === 'adaptive') {
+    return <AdaptiveQuizPanel />;
+  }
+
   if (activeTool === 'plan') {
     return <StudyPlanPanel />;
   }
@@ -60,195 +490,22 @@ export default function Home({
     return <StudyHistory onNavigateToTool={handleHistoryNavigation} />;
   }
 
-  // Dashboard Overview (Default)
-  const isReady = health?.status === 'ok';
+  if (activeTool === 'settings') {
+    return (
+      <SettingsPanel
+        health={health}
+        loadingHealth={loadingHealth}
+        onRefreshHealth={onRefreshHealth}
+      />
+    );
+  }
 
   return (
-    <div className="space-y-8">
-      {/* Welcome Hero Banner */}
-      <section className="relative overflow-hidden p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-indigo-900 via-indigo-950 to-purple-950 text-white shadow-xl">
-        <div className="relative z-10 max-w-2xl space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs font-semibold backdrop-blur text-indigo-200 border border-white/10">
-            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            <span>{t('aiPowered')}</span>
-          </div>
-
-          <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-            {t('heroTitle')}
-          </h2>
-
-          <p className="text-xs sm:text-sm text-indigo-200/90 leading-relaxed">
-            {t('heroDescription')}
-          </p>
-
-          <div className="pt-2 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => setActiveTool('explain')}
-              className="min-h-11 px-5 py-2.5 rounded-xl bg-white text-indigo-950 font-bold text-xs sm:text-sm hover:bg-indigo-50 shadow-md transition flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-950"
-            >
-              <span>{t('startExplain')}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTool('plan')}
-              className="min-h-11 px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm backdrop-blur border border-white/20 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-950"
-            >
-              <span>{t('buildPlan')}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Background decorative glows */}
-        <div className="absolute -right-12 -top-12 w-64 h-64 rounded-full bg-indigo-500/20 blur-3xl pointer-events-none" />
-        <div className="absolute -right-8 -bottom-8 w-64 h-64 rounded-full bg-purple-500/20 blur-3xl pointer-events-none" />
-      </section>
-
-      {/* Four Core Tools Grid */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            {t('studyTools')}
-          </h3>
-          <span className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold">
-            {t('interactiveFeatures')}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* Tool 1: Explain */}
-          <button
-            type="button"
-            onClick={() => setActiveTool('explain')}
-            className="w-full text-left p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] hover:border-indigo-400 dark:hover:border-indigo-500 shadow-sm hover:shadow-md transition cursor-pointer group space-y-3"
-          >
-            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-105 transition">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="text-base font-bold text-gray-900 dark:text-gray-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition flex items-center justify-between">
-                <span>💡 {t('explain')}</span>
-                <ArrowRight className="w-4 h-4 text-gray-400 group-hover:translate-x-1 transition" />
-              </h4>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
-                {t('toolExplainDescription')}
-              </p>
-            </div>
-          </button>
-
-          {/* Tool 2: Summary */}
-          <button
-            type="button"
-            onClick={() => setActiveTool('summary')}
-            className="w-full text-left p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] hover:border-indigo-400 dark:hover:border-indigo-500 shadow-sm hover:shadow-md transition cursor-pointer group space-y-3"
-          >
-            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-105 transition">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="text-base font-bold text-gray-900 dark:text-gray-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition flex items-center justify-between">
-                <span>📝 {t('summary')}</span>
-                <ArrowRight className="w-4 h-4 text-gray-400 group-hover:translate-x-1 transition" />
-              </h4>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
-                {t('toolSummaryDescription')}
-              </p>
-            </div>
-          </button>
-
-          {/* Tool 3: Quiz */}
-          <button
-            type="button"
-            onClick={() => setActiveTool('quiz')}
-            className="w-full text-left p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] hover:border-indigo-400 dark:hover:border-indigo-500 shadow-sm hover:shadow-md transition cursor-pointer group space-y-3"
-          >
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="text-base font-bold text-gray-900 dark:text-gray-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition flex items-center justify-between">
-                <span>🎯 {t('quiz')}</span>
-                <ArrowRight className="w-4 h-4 text-gray-400 group-hover:translate-x-1 transition" />
-              </h4>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
-                {t('toolQuizDescription')}
-              </p>
-            </div>
-          </button>
-
-          {/* Tool 4: Plan */}
-          <button
-            type="button"
-            onClick={() => setActiveTool('plan')}
-            className="w-full text-left p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#181B24] border border-[#E5E3DA] dark:border-[#2C3140] hover:border-indigo-400 dark:hover:border-indigo-500 shadow-sm hover:shadow-md transition cursor-pointer group space-y-3"
-          >
-            <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center group-hover:scale-105 transition">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="text-base font-bold text-gray-900 dark:text-gray-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition flex items-center justify-between">
-                <span>📅 {t('plan')}</span>
-                <ArrowRight className="w-4 h-4 text-gray-400 group-hover:translate-x-1 transition" />
-              </h4>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
-                {t('toolPlanDescription')}
-              </p>
-            </div>
-          </button>
-        </div>
-      </section>
-
-      {/* Backend Engine Card */}
-      <section className="p-5 sm:p-6 rounded-2xl bg-[#F1F0EA] dark:bg-[#20242F] border border-[#E5E3DA] dark:border-[#2C3140] space-y-3">
-        <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-          <span className="flex items-center gap-1.5">
-            <Cpu className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <span>{t('aiEngineStatus')}</span>
-          </span>
-          {onRefreshHealth && (
-            <button
-              type="button"
-              onClick={onRefreshHealth}
-              className="min-h-11 inline-flex items-center px-2 text-indigo-600 dark:text-indigo-400 hover:underline capitalize font-semibold rounded-lg"
-            >
-              {loadingHealth ? t('checking') : t('refresh')}
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-white dark:bg-[#181B24] border border-gray-200 dark:border-gray-800">
-            <span className="text-gray-400 block text-[11px]">{t('backendApi')}</span>
-            <span className={`font-bold ${isReady ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-              {isReady ? t('online') : t('engineOffline')}
-            </span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-white dark:bg-[#181B24] border border-gray-200 dark:border-gray-800">
-            <span className="text-gray-400 block text-[11px]">{t('modelTarget')}</span>
-            <span className="font-bold truncate block" title={health?.model || 'Gemma 4'}>
-              {health?.model || 'gemma-4-26b-a4b-it'}
-            </span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-white dark:bg-[#181B24] border border-gray-200 dark:border-gray-800">
-            <span className="text-gray-400 block text-[11px]">{t('aiConfigured')}</span>
-            <span
-              className={`font-bold ${
-                health?.ai_configured ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
-              }`}
-            >
-              {health?.ai_configured ? t('yesKeySet') : t('noPendingKey')}
-            </span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-white dark:bg-[#181B24] border border-gray-200 dark:border-gray-800">
-            <span className="text-gray-400 block text-[11px]">{t('specVersion')}</span>
-            <span className="font-bold">{health?.version || '1.0.0'}</span>
-          </div>
-        </div>
-      </section>
-    </div>
+    <Dashboard
+      setActiveTool={setActiveTool}
+      health={health}
+      loadingHealth={loadingHealth}
+      onRefreshHealth={onRefreshHealth}
+    />
   );
 }

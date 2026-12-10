@@ -5,58 +5,105 @@ import {
   BookOpen,
   FileText,
   CheckCircle2,
+  Sparkles,
   Calendar,
   History,
-  Sparkles,
+  Settings,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
   {
     id: 'dashboard',
-    labelKey: 'dashboard',
+    labelKey: 'overview',
     icon: LayoutDashboard,
-    badge: null,
+    group: 'main',
   },
   {
     id: 'explain',
-    labelKey: 'explain',
+    labelKey: 'explainTopic',
     icon: BookOpen,
-    badge: 'Core',
+    group: 'tools',
   },
   {
     id: 'summary',
-    labelKey: 'summary',
+    labelKey: 'summarizeNotes',
     icon: FileText,
-    badge: 'Core',
+    group: 'tools',
   },
   {
     id: 'quiz',
-    labelKey: 'quiz',
+    labelKey: 'quizGenerator',
     icon: CheckCircle2,
-    badge: '5 MCQs',
+    group: 'tools',
+  },
+  {
+    id: 'adaptive',
+    labelKey: 'adaptiveQuiz',
+    icon: Sparkles,
+    group: 'tools',
   },
   {
     id: 'plan',
-    labelKey: 'plan',
+    labelKey: 'studyPlanner',
     icon: Calendar,
-    badge: 'Timeline',
+    group: 'tools',
   },
   {
     id: 'history',
     labelKey: 'history',
     icon: History,
-    badge: null,
+    group: 'library',
+  },
+  {
+    id: 'settings',
+    labelKey: 'settings',
+    icon: Settings,
+    group: 'library',
   },
 ];
+
+function NavButton({ item, isActive, collapsed, onSelect }) {
+  const { t } = useSettings();
+  const Icon = item.icon;
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      title={collapsed ? t(item.labelKey) : undefined}
+      className={`ss-focus-ring group relative flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs transition duration-150 ${
+        collapsed ? 'justify-center px-2' : 'justify-start'
+      } ${
+        isActive
+          ? 'bg-primary-soft font-semibold text-primary'
+          : 'text-text-muted hover:bg-surface-2 hover:text-text'
+      }`}
+      aria-current={isActive ? 'page' : undefined}
+    >
+      {isActive && (
+        <span
+          className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+          aria-hidden="true"
+        />
+      )}
+      <Icon
+        className={`h-4 w-4 flex-shrink-0 ${
+          isActive ? 'text-primary' : 'text-text-muted group-hover:text-text'
+        }`}
+      />
+      {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
+    </button>
+  );
+}
 
 export default function Sidebar({
   activeTool,
   onSelectTool,
   sidebarOpen,
   setSidebarOpen,
+  collapsed = false,
 }) {
   const { t } = useSettings();
-  const badgeLabels = { Core: t('core'), '5 MCQs': t('fiveMcqs'), Timeline: t('timeline') };
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -70,87 +117,93 @@ export default function Sidebar({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [sidebarOpen, setSidebarOpen]);
 
+  const selectTool = (id) => {
+    onSelectTool(id);
+    setSidebarOpen(false);
+  };
+
+  const mainItems = NAV_ITEMS.filter((item) => item.group === 'main');
+  const toolItems = NAV_ITEMS.filter((item) => item.group === 'tools');
+  const libraryItems = NAV_ITEMS.filter((item) => item.group === 'library');
+
+  const widthClass = collapsed ? 'lg:w-20' : 'lg:w-60';
+
   return (
     <>
-      {/* Mobile / Tablet overlay backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm transition-opacity lg:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-hidden="true"
         />
       )}
 
-      {/* Sidebar drawer / panel */}
       <aside
         id="primary-sidebar"
         aria-label={t('navTools')}
-        className={`fixed top-16 bottom-0 left-0 z-40 w-60 bg-white dark:bg-[#181B24] border-r border-[#E5E3DA] dark:border-[#2C3140] flex flex-col justify-between transition-transform duration-200 ease-in-out ${
-          sidebarOpen ? 'translate-x-0 visible' : '-translate-x-full invisible lg:visible lg:translate-x-0'
+        className={`fixed bottom-0 left-0 top-16 z-40 flex w-60 flex-col border-r border-border bg-surface transition-all duration-200 ease-out ${widthClass} ${
+          sidebarOpen
+            ? 'visible translate-x-0'
+            : 'invisible -translate-x-full lg:visible lg:translate-x-0'
         }`}
       >
-        {/* Navigation list */}
-        <div className="p-3 space-y-1 overflow-y-auto">
-          <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-            {t('navTools')}
-          </div>
-
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTool === item.id;
-
-            return (
-              <button
+        <div className="flex-1 space-y-5 overflow-y-auto p-3">
+          <div className="space-y-1">
+            {mainItems.map((item) => (
+              <NavButton
                 key={item.id}
-                type="button"
-                onClick={() => {
-                  onSelectTool(item.id);
-                  setSidebarOpen(false);
-                }}
-                className={`w-full min-h-11 flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-colors text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24] ${
-                  isActive
-                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold border-l-4 border-indigo-600 dark:border-indigo-400'
-                    : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800/60'
-                }`}
-                aria-current={isActive ? 'page' : undefined}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Icon
-                    className={`w-4 h-4 flex-shrink-0 ${
-                      isActive
-                        ? 'text-indigo-600 dark:text-indigo-400'
-                        : 'text-gray-400 dark:text-gray-500'
-                    }`}
-                  />
-                  <span>{t(item.labelKey)}</span>
-                </div>
-
-                {item.badge && (
-                  <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-md font-medium ${
-                      isActive
-                        ? 'bg-indigo-200/60 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200'
-                        : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400'
-                    }`}
-                  >
-                    {badgeLabels[item.badge] || item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Sidebar footer quote / hint */}
-        <div className="p-3 m-3 rounded-xl bg-[#F1F0EA] dark:bg-[#20242F] border border-[#E5E3DA] dark:border-[#2C3140] text-[11px] text-gray-500 dark:text-gray-400 space-y-1">
-          <div className="flex items-center gap-1.5 font-semibold text-gray-700 dark:text-gray-200">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-            <span>{t('tutorName')}</span>
+                item={item}
+                collapsed={collapsed}
+                isActive={activeTool === item.id}
+                onSelect={() => selectTool(item.id)}
+              />
+            ))}
           </div>
-          <p className="leading-snug">
-            {t('tutorDescription')}
-          </p>
+
+          <div className="space-y-1">
+            {!collapsed && (
+              <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-text-muted">
+                {t('studyTools')}
+              </div>
+            )}
+            {toolItems.map((item) => (
+              <NavButton
+                key={item.id}
+                item={item}
+                collapsed={collapsed}
+                isActive={activeTool === item.id}
+                onSelect={() => selectTool(item.id)}
+              />
+            ))}
+          </div>
+
+          <div className="space-y-1">
+            {!collapsed && (
+              <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-text-muted">
+                {t('settings')}
+              </div>
+            )}
+            {libraryItems.map((item) => (
+              <NavButton
+                key={item.id}
+                item={item}
+                collapsed={collapsed}
+                isActive={activeTool === item.id}
+                onSelect={() => selectTool(item.id)}
+              />
+            ))}
+          </div>
         </div>
+
+        {!collapsed && (
+          <div className="m-3 rounded-xl border border-border bg-surface-2 p-3 text-[11px] text-text-muted space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-text">
+              <Sparkles className="h-3.5 w-3.5 text-primary" />
+              <span>{t('tutorName')}</span>
+            </div>
+            <p className="leading-snug">{t('tutorDescription')}</p>
+          </div>
+        )}
       </aside>
     </>
   );
@@ -162,16 +215,17 @@ export default function Sidebar({
 export function BottomTabBar({ activeTool, onSelectTool }) {
   const { t } = useSettings();
   const bottomTools = [
-    { id: 'explain', label: t('explain'), icon: BookOpen },
-    { id: 'summary', label: t('summary'), icon: FileText },
-    { id: 'quiz', label: t('quiz'), icon: CheckCircle2 },
-    { id: 'plan', label: t('plan'), icon: Calendar },
+    { id: 'explain', label: t('explainTopic'), icon: BookOpen },
+    { id: 'summary', label: t('summarizeNotes'), icon: FileText },
+    { id: 'quiz', label: t('quizGenerator'), icon: CheckCircle2 },
+    { id: 'plan', label: t('studyPlanner'), icon: Calendar },
   ];
 
   return (
     <nav
-      className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#181B24]/95 backdrop-blur border-t border-[#E5E3DA] dark:border-[#2C3140] px-2 py-1 flex sm:hidden justify-around items-center shadow-lg"
+      className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-surface/95 px-2 py-1 shadow-card backdrop-blur sm:hidden"
       aria-label="Mobile Bottom Navigation"
+      style={{ paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom))' }}
     >
       {bottomTools.map((tool) => {
         const Icon = tool.icon;
@@ -183,14 +237,14 @@ export function BottomTabBar({ activeTool, onSelectTool }) {
             type="button"
             onClick={() => onSelectTool(tool.id)}
             aria-current={isActive ? 'page' : undefined}
-            className={`min-h-11 min-w-11 flex flex-col items-center justify-center py-1.5 px-3 rounded-lg text-[10px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#181B24] ${
+            className={`ss-focus-ring flex min-h-11 min-w-11 flex-col items-center justify-center rounded-xl px-2 py-1.5 text-[10px] font-medium transition ${
               isActive
-                ? 'text-indigo-600 dark:text-indigo-400'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                ? 'text-primary'
+                : 'text-text-muted hover:text-text'
             }`}
           >
-            <Icon className={`w-5 h-5 mb-0.5 ${isActive ? 'scale-110' : ''}`} />
-            <span>{tool.label}</span>
+            <Icon className={`mb-0.5 h-5 w-5 ${isActive ? 'scale-105' : ''}`} />
+            <span className="max-w-[4.5rem] truncate">{tool.label}</span>
           </button>
         );
       })}
