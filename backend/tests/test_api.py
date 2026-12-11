@@ -452,14 +452,15 @@ async def test_model_timeout_error_response():
 async def test_cors_headers():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        res = await client.options(
-            "/api/health",
-            headers={
-                "Origin": "http://localhost:5173",
-                "Access-Control-Request-Method": "GET",
-            },
-        )
-        assert res.headers.get("access-control-allow-origin") == "http://localhost:5173"
+        for origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+            res = await client.options(
+                "/api/health",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "GET",
+                },
+            )
+            assert res.headers.get("access-control-allow-origin") == origin
 
 
 @pytest.mark.asyncio

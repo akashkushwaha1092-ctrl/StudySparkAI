@@ -6,6 +6,20 @@ const isRecord = (value) =>
 const isNonEmptyString = (value) =>
   typeof value === 'string' && value.trim().length > 0;
 
+export function getAdaptiveStartRequest(pendingRequest, request, createNonce) {
+  if (
+    pendingRequest &&
+    pendingRequest.content === request.content &&
+    pendingRequest.difficulty === request.difficulty &&
+    pendingRequest.language === request.language
+  ) {
+    return pendingRequest;
+  }
+
+  const sessionNonce = createNonce();
+  return sessionNonce ? { ...request, session_nonce: sessionNonce } : null;
+}
+
 export function isValidAdaptiveQuestion(question, sessionId, expectedNumber) {
   return (
     isRecord(question) &&

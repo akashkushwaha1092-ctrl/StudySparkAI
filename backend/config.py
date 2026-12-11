@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemma_model: str = "gemma-4-26b-a4b-it"
     inference_provider: str = "gemini_api"
-    allowed_origins: str = "http://localhost:5173"
+    allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     rate_limit: str = "20/minute"
     model_timeout_seconds: int = 75
     log_level: str = "INFO"

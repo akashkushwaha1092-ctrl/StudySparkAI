@@ -7,6 +7,7 @@ import {
   mockAdaptiveStartData,
 } from '../src/services/mocks.js';
 import {
+  getAdaptiveStartRequest,
   isValidAdaptiveAnswerData,
   isValidAdaptiveStartData,
   sanitizeAdaptiveSummary,
@@ -41,6 +42,29 @@ function question(number = 1) {
     is_practice: false,
   };
 }
+
+test('reuses adaptive start nonce for identical retries and rotates it for changed requests', () => {
+  let generated = 0;
+  const createNonce = () => `nonce-${++generated}`;
+  const request = {
+    content: 'Photosynthesis',
+    difficulty: 'medium',
+    language: 'en',
+  };
+
+  const first = getAdaptiveStartRequest(null, request, createNonce);
+  const retry = getAdaptiveStartRequest(first, request, createNonce);
+  const changed = getAdaptiveStartRequest(
+    retry,
+    { ...request, content: 'Cellular respiration' },
+    createNonce
+  );
+
+  assert.equal(first.session_nonce, 'nonce-1');
+  assert.equal(retry, first);
+  assert.equal(changed.session_nonce, 'nonce-2');
+  assert.equal(generated, 2);
+});
 
 test('validates adaptive start and continuing answer responses', () => {
   assert.equal(isValidAdaptiveStartData({

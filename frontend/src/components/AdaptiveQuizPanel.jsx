@@ -2,7 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useSettings } from '../context/SettingsContext';
 import { useStudyHistory } from '../hooks/useStudyHistory';
 import { answerAdaptiveQuiz, startAdaptiveQuiz } from '../services/api';
-import { sanitizeAdaptiveSummary } from '../services/adaptiveQuiz';
+import {
+  getAdaptiveStartRequest,
+  sanitizeAdaptiveSummary,
+} from '../services/adaptiveQuiz';
 import StatusMessage, { HistoryStorageNotice } from './StatusMessage';
 import {
   ArrowRight,
@@ -117,6 +120,7 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
   const [summary, setSummary] = useState(null);
   const [summarySaved, setSummarySaved] = useState(false);
   const requestInFlight = useRef(false);
+  const pendingStartRequest = useRef(null);
   const questionHeadingRef = useRef(null);
   const completionHeadingRef = useRef(null);
 
@@ -135,6 +139,7 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
     setStatus('idle');
     setErrorMessage('');
     setSessionId('');
+    pendingStartRequest.current = null;
     setQuestion(null);
     setNextQuestion(null);
     setPendingAnswerId('');
@@ -156,18 +161,23 @@ export default function AdaptiveQuizPanel({ initialContent = '' }) {
     setStatus('starting');
     setErrorMessage('');
     try {
-      const sessionNonce = window.crypto?.randomUUID?.();
-      if (!sessionNonce) {
+      const startRequest = getAdaptiveStartRequest(
+        pendingStartRequest.current,
+        {
+          content: content.trim(),
+          difficulty,
+          language,
+        },
+        () => window.crypto?.randomUUID?.()
+      );
+      if (!startRequest) {
         setErrorMessage(t('secureSessionUnavailable'));
         setStatus('start-error');
         return;
       }
-      const response = await startAdaptiveQuiz({
-        content: content.trim(),
-        difficulty,
-        language,
-        session_nonce: sessionNonce,
-      });
+      pendingStartRequest.current = startRequest;
+      const response = await startAdaptiveQuiz(startRequest);
+      pendingStartRequest.current = null;
       setSessionId(response.data.session_id);
       setQuestion(response.data.question);
       setNextQuestion(null);

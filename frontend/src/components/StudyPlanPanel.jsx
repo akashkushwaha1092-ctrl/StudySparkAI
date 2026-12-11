@@ -35,6 +35,13 @@ const ACTIVITY_COLORS = {
   test: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
 };
 
+function getLocalDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function StudyPlanResult({
   plan,
   planId,
@@ -440,7 +447,7 @@ export default function StudyPlanPanel() {
     { name: 'Mathematics', deadline: '', topics: 'Calculus, Vectors' },
   ]);
   const [dailyHours, setDailyHours] = useState(3.0);
-  const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(() => getLocalDateString());
   const [status, setStatus] = useState('idle');
   const [plan, setPlan] = useState(null);
   const [planEntryId, setPlanEntryId] = useState(null);
@@ -464,7 +471,7 @@ export default function StudyPlanPanel() {
 
   const getDeadlineError = (deadline) => {
     if (!deadline) return '';
-    const baseDateStr = startDate || new Date().toISOString().split('T')[0];
+    const baseDateStr = startDate || getLocalDateString();
     const startMs = Date.parse(`${baseDateStr}T00:00:00Z`);
     const deadlineMs = Date.parse(`${deadline}T00:00:00Z`);
     if (!Number.isFinite(startMs) || !Number.isFinite(deadlineMs)) return '';
